@@ -532,6 +532,43 @@ def test_policy_photo_fallback(tmp: Path) -> None:
     finally:
         ip.select_images_for_slides, sv.find_photo, sv.available, e.ai_session.PHOTOS, e.ask = saved
 
+    # 무료 사진 키가 없어도 Openverse(상업적 이용 가능)에서 찾는다
+    from core import media_fetcher as mf
+    from PIL import Image
+    img = tmp / "ov.jpg"
+    Image.new("RGB", (1080, 1350), (120, 140, 160)).save(img)
+    data = img.read_bytes()
+    saved2 = (sv.keys, ip.search_openverse, mf._download_and_validate_image, e.ask, e.check_photo, sv.quality if hasattr(sv, "quality") else None)
+    from core import card_check
+    saved_q = card_check.quality
+    try:
+        sv.keys = lambda: {}
+        seen = []
+        ip.search_openverse = lambda q, limit=10, timeout=30: seen.append(q) or [ip.Cand("Openverse", "https://example.org/a.jpg", "job center")]
+        def fake_dl(url, p, hashes, timeout=12):
+            Path(p).write_bytes(data)
+            return True
+        mf._download_and_validate_image = fake_dl
+        card_check.quality = lambda p: ""
+        e.ask = lambda work, stage, payload, images=None: {"query": "job center counter", "generic_ok": True}
+        e.check_photo = lambda *a, **k: "창구 장면 일치"
+        got = sv.find_photo(tmp, "고용센터 창구에서 신청")
+        check(bool(got) and "Openverse" in got[2] and seen == ["job center counter"], "무료 사진 키가 없어도 Openverse 상업 이용 가능 사진으로 찾음", str(got and got[2]))
+    finally:
+        sv.keys, ip.search_openverse, mf._download_and_validate_image, e.ask, e.check_photo = saved2[:5]
+        card_check.quality = saved_q
+
+    # 진행 시간 표시
+    from ui.step_progress_bar import StepProgressCard, format_elapsed
+    card = StepProgressCard(["소재", "사진", "제작", "완성"])
+    card.set_step(1, 40, "사진 수집")
+    card._started -= 125
+    card._tick()
+    shown = card.elapsed_text()
+    card.set_completed()
+    check(shown.startswith("⏱ 진행 2분 05초") and card.elapsed_text().startswith("✓ 걸린 시간 2분") and format_elapsed(3725) == "1시간 02분 05초",
+          "진행 바에 진행 시간·단계 시간 표시, 끝나면 걸린 시간", shown)
+
 
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,

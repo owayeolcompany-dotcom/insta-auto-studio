@@ -168,7 +168,7 @@ def _picture_once(work,i,row,ref,feedback):
             if stock:return stock
             if ai_session.PHOTOS:
                 if not stock_video.available():
-                    raise ValueError("일치하는 실제 사진이 없습니다. 연결·설정 > 무료 사진 키(Pexels 또는 Pixabay)를 넣으면 장면에 맞는 실사 사진을 자동으로 찾습니다. 또는 편집기에서 사진을 지정하세요.")
+                    raise ValueError("일치하는 실제 사진이 없습니다(기사 사진·Openverse 무료 사진 모두 문장과 맞지 않음). 연결·설정 > 무료 사진 키(Pixabay 또는 Pexels)를 넣으면 더 많은 실사 사진에서 찾습니다. 또는 편집기에서 사진을 지정하세요.")
                 raise ValueError("일치하는 실제 사진이 없습니다(기사 사진·무료 실사 사진 모두 문장과 맞지 않음). 편집기에서 사진을 지정하세요.")
         # Codex: 맞는 실제 사진이 없을 때만 아래에서 실사 사진처럼 새로 만든다.
     if p is None:

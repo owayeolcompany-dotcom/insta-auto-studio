@@ -164,9 +164,7 @@ def find_clip(work: Path, text: str, seconds: float, *, scene: str = "", topic: 
 
 def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedback: str = "",
                exclude: Optional[set] = None, tries: int = 4) -> Optional[tuple[str, str, str]]:
-    """영상이 없을 때 같은 사이트의 실제 사진(세로)을 찾는다."""
-    if not available():
-        return None
+    """영상이 없을 때 실제 사진을 찾는다. Pexels·Pixabay 키가 있으면 거기서, 없어도 Openverse(상업적 이용 가능 사진)에서 찾는다."""
     from core import format_engine as e
     from core import image_pipeline as ip
     from core.card_check import quality
@@ -179,7 +177,14 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
     if not query:
         return None
     k = keys()
-    cands = ip.search_pexels(query, k.get("pexels", ""), 8) + ip.search_pixabay(query, k.get("pixabay", ""), 8)
+    cands = []
+    if k.get("pexels"):
+        cands += ip.search_pexels(query, k["pexels"], 8)
+    if k.get("pixabay"):
+        cands += ip.search_pixabay(query, k["pixabay"], 8)
+    if len(cands) < tries:
+        # 키 없이 쓸 수 있는 곳: Openverse 상업적 이용 가능 사진만(license_type=commercial)
+        cands += ip.search_openverse(query, 10)
     seen = set(exclude or ())
     for n, c in enumerate(cands[:tries]):
         p = dest / f"photo_{n + 1}.jpg"

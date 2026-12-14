@@ -1,6 +1,7 @@
 """All entry points target one dialog and the existing creation queue."""
 from core import studio_ai as ai_session
-from PySide6.QtCore import QUrl,Slot,Qt
+import time
+from PySide6.QtCore import QUrl,Slot,Qt,QTimer
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QLabel,QPushButton,QPlainTextEdit,QHBoxLayout,QComboBox)
 from ui.tab_formats import Job
@@ -57,6 +58,10 @@ class FourDialog(QDialog):
         lay.addWidget(note)
         self.status=QLabel('입력한 소재를 확인한 후 시작하세요.');self.status.setWordWrap(True);self.status.setTextFormat(Qt.TextFormat.PlainText)
         lay.addWidget(self.status)
+        self.clock=QLabel('');self.clock.setStyleSheet('color:#334155;font-weight:bold');self.clock.hide()
+        lay.addWidget(self.clock)
+        self.started=None
+        self.timer=QTimer(self);self.timer.setInterval(1000);self.timer.timeout.connect(self.tick)
         row=QHBoxLayout();lay.addLayout(row)
         self.start=QPushButton('4종 제작 시작');self.start.clicked.connect(self.launch)
         self.start.setStyleSheet('QPushButton{background:#5145cd;color:white;font-weight:bold;padding:10px;border-radius:7px} QPushButton:disabled{background:#9097ac}')
@@ -67,6 +72,10 @@ class FourDialog(QDialog):
         self.gallery.clicked.connect(self.show_results)
         row.addWidget(self.start,1);row.addWidget(self.gallery);row.addWidget(self.folder);row.addWidget(close)
         for b in self.findChildren(QPushButton):b.setAutoDefault(False)
+    def tick(self):
+        if self.started is None:return
+        from ui.step_progress_bar import format_elapsed
+        self.clock.setText('⏱ 진행 시간 '+format_elapsed(time.monotonic()-self.started));self.clock.show()
     def show_results(self):
         from ui.result_gallery import Gallery
         Gallery(self,self.result_root,self.results).exec()
@@ -107,6 +116,7 @@ class FourDialog(QDialog):
         cid=next((getattr(t,"cmd_id","02") for t in self.host.format_tab.suggestions.items if source(t).strip()==text),"02")
         job=Job(lambda progress:pack.run(root,text,key,medium,progress,cid),self)
         self.job=job
+        self.started=time.monotonic();self.timer.start();self.tick()
         self.show_state("제작 대기 중")
         job.progress.connect(self.show_state)
         job.finished.connect(self.complete)
@@ -121,6 +131,11 @@ class FourDialog(QDialog):
     @Slot()
     def complete(self):
         job=self.job;self.job=None;self.set_busy(False)
+        self.timer.stop()
+        if self.started is not None:
+            from ui.step_progress_bar import format_elapsed
+            self.clock.setText('걸린 시간 '+format_elapsed(time.monotonic()-self.started));self.clock.show()
+        self.started=None
         if job.error:msg='확인 필요 · '+job.error
         else:
             results=job.result
