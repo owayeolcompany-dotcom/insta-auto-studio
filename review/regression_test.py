@@ -521,6 +521,30 @@ def test_official_channels(tmp: Path) -> None:
             os.environ["TIKHUB_API_KEY"] = tk
 
 
+def test_sentence_review(tmp: Path) -> None:
+    """문장 검수: 계정 주제가 없을 때 '판단 불가'는 통과, 길이는 글자 수로 판정."""
+    from core import four_pack as fp
+    saved = fp.ai_session.decide
+    try:
+        def decide(work, name, state, q):
+            check(not any(k.endswith("q2") for k in q), "길이 질문은 AI에게 묻지 않음")
+            got = {k: dict(choice="no") for k in q}
+            got["policy0"] = dict(choice="unknown"); got["policy1"] = dict(choice="unknown")
+            return got
+        fp.ai_session.decide = decide
+        lines = ["짧은 문장임", "가" * 71]
+        bad = fp.review_sentences(tmp, dict(topic="", previous=[]), lines, 0)
+        check(len(bad) == 1 and bad[0][0] == 2 and "71자" in bad[0][1], "계정 주제 없음 '판단 불가' 통과 · 71자 문장만 길다고 표시")
+    finally:
+        fp.ai_session.decide = saved
+    from core.format_engine import lift
+    got = lift({"task": "x", "overall": {"verdict": "통과"}, "schema": {"match": True, "reason": "일치"}}, {"match": True, "reason": ""})
+    check(got.get("match") is True and got.get("reason") == "일치", "AI가 답을 안쪽(schema)에 넣어 보내도 통과 판정을 읽음")
+    check(lift({"match": False}, {"match": True}) == {"match": False}, "바깥에 답이 있으면 그대로 사용")
+    from core.carousel_maker import continuing_ending
+    check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
+    check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
+
 def test_policy_photo_fallback(tmp: Path) -> None:
     """정책·생활 정보처럼 기사 사진이 없는 소재: Claude 모드에서도 멈추지 않고 무료 실사 사진을 쓴다."""
     from core import format_engine as e, image_pipeline as ip, stock_video as sv, subject_check as sc
@@ -570,7 +594,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
         e.ask = lambda work, stage, payload, images=None: {"query": "job center counter", "generic_ok": True}
         e.check_photo = lambda *a, **k: "창구 장면 일치"
         got = sv.find_photo(tmp, "고용센터 창구에서 신청")
-        check(bool(got) and "Openverse" in got[2] and seen == ["job center counter"], "무료 사진 키가 없어도 Openverse 상업 이용 가능 사진으로 찾음", str(got and got[2]))
+        check(bool(got) and "Openverse" in got[2] and seen[:2] == ["job center counter", "job center"], "무료 사진 키가 없어도 Openverse 상업 이용 가능 사진으로 찾음 · 결과가 적으면 단어를 줄여 다시 검색", str(got and got[2]))
     finally:
         sv.keys, ip.search_openverse, mf._download_and_validate_image, e.ask, e.check_photo = saved2[:5]
         card_check.quality = saved_q
@@ -665,7 +689,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

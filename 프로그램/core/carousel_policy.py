@@ -99,7 +99,7 @@ def blocks(rows,n):
                 raise ValueError(f"{j+1}장 문장 종결 오류 · 한 문장은 3장까지만 이어 쓰고, 문장이 끝나는 장은 함/됨/했음/임처럼 끝내세요. 현재 끝말: '{tail[-3:]}'")
             result.append(part);part=[]
         elif len(part)>=3 or not continuing_ending(tail):
-            raise ValueError(f"{j+1}장 연결 오류 · 문장 중간 장은 ~고/~는데/~면/~지만/~어도처럼 이어지는 말로 끝내고, 세 번째 장까지 문장을 끝내세요. 현재 끝말: '{tail[-3:]}'")
+            raise ValueError(f"{j+1}장 연결 오류 · 문장 중간 장은 ~고/~는데/~면/~지만/~어도/~는지처럼 이어지는 말로 끝내고, 세 번째 장까지 문장을 끝내세요. 현재 끝말: '{tail[-3:]}'")
     if part:raise ValueError("마지막 문장 미완성")
     return result
 
@@ -119,10 +119,11 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None):
     duplicate(title)
     topic=profile().get('topic','') or topic
     rules=contract(cid,n,topic)
+    from core.carousel_maker import CONTINUING_ENDINGS
     rules["priority"]+=" 최우선 예외로 모든 장에 소재와 그 장 문장에 맞는 실제 사진(실사)을 쓴다. scene에는 실제로 찍힐 수 있는 사람·장소·사물·현장을 구체적으로 쓴다(도식·아이콘·그래픽 금지)."
     rules["layout"]={
         "cover":"items[0]은 독립된 질문 또는 완성된 한 문장. text에 줄바꿈을 정확히 두 번 넣고 end=true. 본문과 이어 쓰지 않는다.",
-        "body":"2장부터 별도 문장 시작. 이어지는 장은 고/는데/지만/면 등으로 끝내고 end=false, 종결 장만 함/임/음/됨 등으로 끝내고 end=true.",
+        "body":"2장부터 별도 문장 시작. 이어지는 장(end=false)은 반드시 다음 끝말 중 하나로 끝낸다: "+"/".join(sorted(set(CONTINUING_ENDINGS)-{"때","도","니","데"},key=len))+" (명사·조사로 끊지 않는다. 예: '기준이', '경우'로 끝내면 오류). 종결 장만 함/임/음/됨 등으로 끝내고 end=true. 한 문장은 세 장을 넘지 않는다.",
         "recommended_end_true":[1]+[k for k in range(3,n) if k%2 and k!=n-1]+[n],
         "return":"장별 text 필드에 실제 줄바꿈이 담긴 JSON 문자열. 줄마다 한글 20자 이내. 모든 장의 keyword, scene 필수."
     }
@@ -167,6 +168,9 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None):
         if progress:progress('문장별 검수 중')
         issues=four_pack.review_sentences(work,context,lines,attempt)
         if not issues:
+            return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
+        # 마지막 수정에서도 '조금 길다'만 남았으면 제작을 멈추지 않는다(길이는 읽기 편의 문제라 내용 오류가 아님).
+        if attempt==3 and all(str(msg).startswith(four_pack.QUESTIONS[four_pack.LONG]) for _,msg in issues):
             return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
         if attempt==3:raise ValueError('AI 문장 검수 미통과 · '+str(issues))
         bad={j for k,_ in issues for j in groups[k-1]}

@@ -366,12 +366,18 @@ def search_unsplash(q: str, key: str, limit: int = 8, timeout: int = 10) -> list
     return [Cand("Unsplash", r["urls"].get("regular") or r["urls"]["full"], r.get("alt_description") or r.get("description") or "") for r in d.get("results", []) if r.get("urls")]
 
 
-def search_pixabay(q: str, key: str, limit: int = 8, timeout: int = 10) -> list[Cand]:
+PIXABAY_CATEGORIES = ("business", "people", "education", "health", "industry", "computer", "places", "buildings",
+                      "food", "sports", "transportation", "travel", "nature", "science", "feelings", "fashion", "music", "animals")
+
+
+def search_pixabay(q: str, key: str, limit: int = 8, timeout: int = 10, category: str = "") -> list[Cand]:
     if not key:
         return []
-    url = "https://pixabay.com/api/?" + urllib.parse.urlencode(
-        {"key": key, "q": q, "image_type": "photo", "orientation": "vertical", "per_page": max(3, limit), "safesearch": "true"}
-    )
+    params = {"key": key, "q": q, "image_type": "photo", "orientation": "vertical", "per_page": max(3, limit), "safesearch": "true"}
+    if category in PIXABAY_CATEGORIES:
+        # 분야를 정해 주면 '서류'를 찾는데 카페·과자 사진이 섞여 나오는 일이 줄어든다.
+        params["category"] = category
+    url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
     try:
         d = _get_json(url, None, timeout)
     except Exception as exc:

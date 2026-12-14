@@ -32,6 +32,15 @@ def ask(work,stage,payload,images=None):
     if not ok: raise RuntimeError(err)
     obj=reels._extract_json(txt)
     if not isinstance(obj,dict): raise ValueError('AI 응답 형식 오류 · 원문은 review_logs에 있습니다.')
+    return lift(obj,payload.get('schema') if isinstance(payload,dict) else None)
+
+def lift(obj,schema):
+    """AI가 답을 {"schema":{...}}나 {"result":{...}}처럼 한 단계 안에 넣어 보내면 요청한 칸을 바깥으로 꺼낸다."""
+    if not isinstance(schema,dict) or not schema or any(k in obj for k in schema):return obj
+    # 요청한 칸이 가장 많이 들어 있는 안쪽 묶음을 고른다.
+    best=max((v for v in obj.values() if isinstance(v,dict)),key=lambda v:sum(k in v for k in schema),default=None)
+    if best and any(k in best for k in schema):
+        return {**obj,**{k:best[k] for k in schema if k in best}}
     return obj
 
 def outline(i,n):
