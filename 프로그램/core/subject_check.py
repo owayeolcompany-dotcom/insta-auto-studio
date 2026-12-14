@@ -41,7 +41,11 @@ def plan(work,source,rows,caption=''):
         schema=dict(complete=False,reason='',specific=False,subject='',items=[dict(number=1,kind='general|portrait|record',subject='',term='')])))
     e.dump(Path(work)/f"story_{uuid.uuid4().hex}.json",data)
     why=data.get("reason")
-    if not isinstance(why,str) or not why.strip():raise ValueError("내용 확인 근거 누락")
+    if not isinstance(why,str) or not why.strip():
+        # 통과(complete=true)인데 이유 칸만 비운 응답이 잦다. 통과면 진행하고, 불통과인데 이유가 없을 때만 멈춘다.
+        if data.get('complete') is not True:raise ValueError("내용 확인 근거 누락")
+        why='원문과 대본 대조 통과'
+
     if data.get('complete') is False:raise Incomplete("본문 확인 필요 · "+why)
     items=data.get('items')
     specific=data.get('specific')

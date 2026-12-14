@@ -504,10 +504,39 @@ def test_official_channels(tmp: Path) -> None:
             os.environ["TIKHUB_API_KEY"] = tk
 
 
+def test_policy_photo_fallback(tmp: Path) -> None:
+    """정책·생활 정보처럼 기사 사진이 없는 소재: Claude 모드에서도 멈추지 않고 무료 실사 사진을 쓴다."""
+    from core import format_engine as e, image_pipeline as ip, stock_video as sv, subject_check as sc
+    saved = (ip.select_images_for_slides, sv.find_photo, sv.available, e.ai_session.PHOTOS, e.ask)
+    try:
+        ip.select_images_for_slides = lambda *a, **k: []
+        e.ai_session.PHOTOS = True
+        row = dict(text="고용보험 가입 기준이 바뀌면", person="", seconds=4, source_title="고용보험 가입 기준", no_video=True)
+        sv.find_photo = lambda work, text, **k: (str(tmp / "p.jpg"), "고용센터 상담 장면 일치", "Pexels · https://www.pexels.com/photo/1")
+        got = e._picture_once(tmp, 1, dict(row), "", "")
+        check(got[0].endswith("p.jpg") and "Pexels" in got[2], "Claude 모드: 기사 사진이 없으면 문장에 맞는 무료 실사 사진 사용")
+        sv.find_photo = lambda *a, **k: None
+        sv.available = lambda: False
+        try:
+            e._picture_once(tmp, 1, dict(row), "", "")
+            check(False, "사진이 없을 때 안내")
+        except ValueError as exc:
+            check("Pexels" in str(exc), "무료 사진 키가 없으면 키 넣는 곳을 안내", str(exc)[:60])
+        e.ask = lambda work, stage, payload, images=None: {"complete": True, "reason": "", "specific": False, "subject": "",
+                                                           "items": [{"number": 1, "kind": "general", "subject": "", "term": ""}]}
+        try:
+            sc.plan(tmp, "고용보험 가입 기준 변경 원문", [dict(text="고용보험 가입 기준이 바뀌면", person="")])
+            check(True, "대본 검수 통과인데 이유 칸만 빈 응답은 멈추지 않음")
+        except ValueError as exc:
+            check("근거 누락" not in str(exc), "대본 검수 통과인데 이유 칸만 빈 응답은 멈추지 않음", str(exc)[:80])
+    finally:
+        ip.select_images_for_slides, sv.find_photo, sv.available, e.ai_session.PHOTOS, e.ask = saved
+
+
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels]
+             test_official_channels, test_policy_photo_fallback]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:
