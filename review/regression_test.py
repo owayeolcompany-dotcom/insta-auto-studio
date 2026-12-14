@@ -1,0 +1,445 @@
+"""3.0.7 수정 사항 오프라인 회귀 테스트.
+
+외부 AI·휴대폰·네트워크 없이 실행한다. AI 응답과 네트워크는 가짜 함수로 바꿔 끼운다.
+사용법:  python -X utf8 -B review/regression_test.py
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent / "프로그램"
+sys.path.insert(0, str(APP))
+sys.path.insert(0, str(HERE.parent / "배포"))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+RESULTS: list[tuple[bool, str]] = []
+
+
+def check(ok: bool, name: str, detail: str = "") -> None:
+    RESULTS.append((bool(ok), name))
+    print(("PASS  " if ok else "FAIL  ") + name + (f" · {detail}" if detail else ""))
+
+
+def korean_font() -> str:
+    from core.carousel_maker import find_korean_bold_font
+
+    found = find_korean_bold_font()
+    if found:
+        return found
+    for cand in ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/System/Library/Fonts/AppleSDGothicNeo.ttc"):
+        if Path(cand).is_file():
+            return cand
+    return ""
+
+
+# ── 1. 대본 끝말 판정 ──────────────────────────────────────────────
+def test_endings() -> None:
+    from core.carousel_maker import continuing_ending, is_final_ending, is_hortative, check_carousel_rules, SlideSpec
+
+    mid = ["유지돼도", "유지되어도", "남아 있어도", "바뀌더라도", "사라져도", "미뤄도", "봐도", "바뀌었는데도",
+           "유지되므로", "유지되거나", "이직할 때", "받으면", "하고", "있지만", "했는데", "되니까", "하더니"]
+    check(all(continuing_ending(w) for w in mid), "이어지는 말(~도·~므로·~거나·~ㄹ 때 포함) 인식",
+          ", ".join(w for w in mid if not continuing_ending(w)))
+    check(not any(continuing_ending(w) for w in ["최고", "광고", "회사에서", "고용보험"]), "명사(최고·광고)를 이어지는 말로 오판하지 않음")
+    check(all(is_final_ending(w) for w in ["확인함", "유지됨", "지급했음", "대상임", "바뀜", "줄어듦", "시점임"]), "명사형 종결(함·됨·했음·임·바뀜) 인식")
+    check(not any(is_final_ending(w) for w in ["보험", "중심", "시점", "지원금", "처음", "유지돼도"]), "보험·시점·지원금을 문장 끝으로 오판하지 않음")
+    check(all(is_hortative(w) for w in ["확인하자", "알아두자"]) and not any(is_hortative(w) for w in ["근로자", "투자", "가입자", "기자"]),
+          "'~자' 금지는 권유형만(근로자·투자 허용)")
+    ok, issues = check_carousel_rules([SlideSpec(t) for t in ["표지", "가입이 유지되면", "보험료가 줄고", "혜택은 확인함", "다른 혜택은 확인함"]])
+    check(any("같은 끝말" in x for x in issues), "앞 장과 같은 끝말(확인함→확인함) 차단")
+
+
+# ── 2. 표지 줄바꿈·강조어 ──────────────────────────────────────────
+def test_cover_keyword() -> None:
+    from core import carousel_policy as cp
+    from core import carousel_maker as cm
+
+    font = korean_font()
+    if not font:
+        check(False, "한국어 글꼴 없음 · 표지 테스트 건너뜀")
+        return
+    cm.find_korean_bold_font = lambda: font
+    rows = json.loads((HERE / "example.json").read_text("utf8"))
+    for kw, expect in (("가입 자격을", "강조어 누락"), ("자격", None)):
+        r = [dict(x) for x in rows]
+        r[0]["keyword"] = kw
+        r[0]["text"] = "고용보험 기준이 바뀌면 기존 가입 자격은 언제까지 유지될까?"
+        cp.fit_lines(r)
+        try:
+            cp.blocks(r, 12)
+            got = None
+        except ValueError as exc:
+            got = str(exc)
+        if expect:
+            check(bool(got) and expect in got, f"표지 강조어 '{kw}'가 문장에 없으면 '강조어 누락'으로 알림", (got or "")[:40])
+        else:
+            check(got is None and len(r[0]["text"].splitlines()) == 3, "표지를 3줄로 자동 배치", " / ".join(r[0]["text"].splitlines()))
+
+
+# ── 3. 사진 품질(검은 화면·로고 화면) ─────────────────────────────
+def test_quality(tmp: Path) -> None:
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from core.card_check import quality
+
+    Image.new("RGB", (1280, 720), "black").save(tmp / "black.jpg")
+    Image.fromarray((np.random.rand(720, 1280, 3) * 25).astype("uint8")).save(tmp / "dark.jpg")
+    im = Image.new("RGB", (1280, 720), (5, 5, 5))
+    ImageDraw.Draw(im).rectangle((560, 260, 720, 420), fill=(230, 30, 30))
+    im.save(tmp / "logo.jpg")
+    rng = np.random.default_rng(1)
+    scene = (rng.random((720, 1280, 3)) * 255).astype("uint8")
+    Image.fromarray(scene).save(tmp / "scene.jpg")
+    rejected = [n for n in ("black", "dark", "logo") if quality(tmp / f"{n}.jpg")]
+    check(rejected == ["black", "dark", "logo"], "검은 화면·어두운 화면·로고 화면 거름", ",".join(rejected))
+    check(quality(tmp / "scene.jpg") == "", "일반 장면은 통과")
+
+
+# ── 4. 방송 검색어 ─────────────────────────────────────────────────
+def test_broadcast_query() -> None:
+    import re
+
+    src = (APP / "core" / "broadcast_frames.py").read_text("utf8")
+    check("[가-힣A-Za-z0-9]+" in src and "eq(n\\,0)" not in src and "'-ss','3'" in src,
+          "방송 검색어에 영어 이름 유지 · 0번 프레임 제외 · 앞 3초 건너뜀")
+    words = [w for w in re.findall("[가-힣A-Za-z0-9]+", "BTS 진 shorts 월드투어") if w.casefold() not in ("shorts", "short", "live", "vlog", "뉴스")]
+    check(" ".join(words) == "BTS 진 월드투어", "검색어에서 shorts 제거", " ".join(words))
+
+
+# ── 5. 다른 기사로 바뀌치기 방지 ─────────────────────────────────
+def test_article_swap() -> None:
+    from core import article_context as ac
+    from core import topic_recommender as tr
+
+    title = "국민연금 수령액 내년부터 이렇게 달라진다"
+    loose = "<html><body>" + "오늘 소식 " * 30 + "국민연금 공단 직원 체육대회가 열렸다. 내년부터 행사를 늘린다. " + "기타 " * 40 + "</body></html>"
+    strong = "<html><body>" + "국민연금 수령액이 내년부터 이렇게 달라진다. 수령액 계산 방식이 바뀐다. " * 6 + "</body></html>"
+    pages = {"https://a.example/loose": loose.encode(), "https://b.example/strong": strong.encode()}
+
+    def fake_get(url, **_):
+        if url in pages:
+            return pages[url], url
+        raise OSError("없음")
+
+    ac.media._http_get_bytes = fake_get
+    tr._fetch_google_news_rss = lambda feed, timeout=5, limit=4: [{"link": "https://a.example/loose"}]
+    got = ac.collect(title, "https://orig.example/missing")
+    check(got is None, "제목 낱말 2개만 겹치는 다른 기사는 원문으로 쓰지 않음")
+    tr._fetch_google_news_rss = lambda feed, timeout=5, limit=4: [{"link": "https://a.example/loose"}, {"link": "https://b.example/strong"}]
+    got = ac.collect(title, "https://orig.example/missing")
+    check(bool(got) and got["url"] == "https://b.example/strong", "같은 소식의 기사는 정상 선택")
+
+
+# ── 6. Claude 사진 검색이 소재 제목·원문 링크를 쓰는지 ──────────
+def test_photo_query(tmp: Path) -> None:
+    from core import format_engine as e
+    from core import image_pipeline as ip
+    from core import studio_ai
+
+    seen = {}
+
+    def fake_select(topic_title, slides, out_dir, **kw):
+        seen.update(topic_title=topic_title, source_link=kw.get("source_link"))
+        return {}
+
+    old = (studio_ai.PHOTOS, e.ai_session.PHOTOS, ip.select_images_for_slides)
+    e.ai_session.PHOTOS = True
+    ip.select_images_for_slides = fake_select
+    try:
+        e._picture_once(tmp, 1, dict(text="그런데 지원금이 줄어들면", person="", source_title="고용보험 기준 변경", source_url="https://news.example/a"), "", "")
+    except ValueError:
+        pass
+    finally:
+        e.ai_session.PHOTOS = old[1]
+        ip.select_images_for_slides = old[2]
+    check(seen.get("topic_title") == "고용보험 기준 변경" and seen.get("source_link") == "https://news.example/a",
+          "사진 검색은 대본 한 줄이 아니라 소재 제목·원문 링크로", str(seen))
+
+
+# ── 7. 모든 형식이 실제 사진(실사)을 먼저 찾는지 ─────────────────
+def test_real_photo_first(tmp: Path) -> None:
+    import inspect
+    from PIL import Image
+    from core import format_engine as e
+    from core import image_pipeline as ip
+    from core import carousel_policy as cp
+
+    src = inspect.getsource(cp)
+    check(not (APP / "core" / "illustration.py").exists() and "illustration" not in src,
+          "그림·도식 경로 제거 (정보형도 실사 사용)")
+    check("cid=='04' or all(" not in inspect.getsource(cp.prepare), "정보형(04)도 소재 기사 사진을 먼저 모음")
+
+    photo = tmp / "real.jpg"
+    rng = __import__("numpy").random.default_rng(3)
+    Image.fromarray((rng.random((900, 1080, 3)) * 255).astype("uint8")).save(photo)
+    calls = []
+
+    def fake_select(topic_title, slides, out_dir, **kw):
+        calls.append(topic_title)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "verified_images.json").write_text(json.dumps({str(photo.resolve()): {"evidence": "기사 사진"}}), "utf8")
+        return {0: (str(photo), "https://news.example/p.jpg")}
+
+    old = (e.ai_session.PHOTOS, ip.select_images_for_slides, ip.is_verified_image, e.check_photo)
+    ip.select_images_for_slides = fake_select
+    ip.is_verified_image = lambda *a, **k: True
+    e.check_photo = lambda *a, **k: "실제 사진 일치"
+    try:
+        for photos_mode, label in ((True, "Claude"), (False, "Codex")):
+            e.ai_session.PHOTOS = photos_mode
+            for i, name in ((0, "릴스"), (1, "캐러셀")):
+                calls.clear()
+                path, _, ev = e._picture_once(tmp, i, dict(text="실업급여 신청은 고용센터에서", person="", source_title="고용보험 기준 변경"), "", "")
+                check(calls == ["고용보험 기준 변경"] and path == str(photo) and ev == "기사 사진",
+                      f"{label} 모드 {name}: 소재 제목으로 찾은 실제 사진 사용 (이미지 생성 안 함)")
+    finally:
+        e.ai_session.PHOTOS, ip.select_images_for_slides, ip.is_verified_image, e.check_photo = old
+    fsrc = inspect.getsource(e._picture_once)
+    check("photorealistic editorial photograph (real-world" in fsrc and "original photograph or illustration" not in fsrc,
+          "실제 사진이 없어 새로 만들 때도 실사만 (그림·도식 금지)")
+    import core.four_pack as fp
+    check("row.setdefault('source_title',head)" in inspect.getsource(fp.make_one), "릴스·단일·스토리도 소재 제목·원문 링크로 사진 검색")
+
+
+# ── 8. 생성 이미지 검수 지시 ─────────────────────────────────────
+def test_generated_check(tmp: Path) -> None:
+    from PIL import Image
+    from core import format_engine as e
+
+    p = tmp / "g.png"
+    Image.new("RGB", (400, 400), "white").save(p)
+    seen = {}
+
+    def fake_ask(work, stage, payload, images=None):
+        seen.update(payload)
+        return {"inspected": True, "match": True, "reason": "ok"}
+
+    old = e.ask
+    e.ask = fake_ask
+    try:
+        e.check_photo(tmp, 1, "고용보험 자격은 유지됨", p, scene="방패와 체크 표시")
+    finally:
+        e.ask = old
+    check("표기나 사진 설명이 없다는 이유만으로 불합격하지 않는다" in seen.get("task", "") and seen.get("scene"),
+          "글자 없는 생성 이미지를 '표기 없음'으로 불합격시키지 않도록 검수 지시")
+
+
+# ── 9. 자동 업데이트 무결성 ────────────────────────────────────────
+def test_updater(tmp: Path) -> None:
+    from core import updater as u
+
+    payload = b"X" * 1000
+    good = hashlib.sha256(payload).hexdigest()
+
+    class R(io.BytesIO):
+        def __init__(self, b, h=None):
+            super().__init__(b)
+            self.headers = h or {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    sent = []
+
+    def opener(sums, clen=None):
+        def op(req, timeout=0):
+            sent.append(req.headers.get("Authorization"))
+            if "SHA256" in req.full_url:
+                return R(sums.encode())
+            return R(payload, {"Content-Length": str(clen if clen is not None else len(payload))})
+        return op
+
+    def res(name="setup.exe", sha="https://github.com/o/r/releases/download/v/SHA256SUMS.txt", url="https://github.com/o/r/releases/download/v/setup.exe"):
+        return u.UpdateCheckResult(ok=True, has_update=True, current_version="1", latest_version="2", asset_url=url, asset_name=name, sha256_url=sha)
+
+    cases = [
+        ("이름·해시 일치", f"{good}  setup.exe", res(), True),
+        ("GitHub가 한글 파일명을 바꿔도 해시로 확인", f"{good}  인스타_설치.exe", res(name="default.exe"), True),
+        ("해시 불일치 → 설치 안 함", f"{'0' * 64}  setup.exe", res(), False),
+        ("SHA256SUMS 없음 → 설치 안 함", "", res(sha=""), False),
+        ("http 주소 → 거부", f"{good}  a.exe", res(url="http://x.example/a.exe"), False),
+    ]
+    for name, sums, r, expect in cases:
+        u._OPENER.open = opener(sums)
+        got, _, msg = u.download_and_verify(r, dest_dir=tmp, token="ghp_test")
+        check(got == expect, "업데이트: " + name, msg)
+    u._OPENER.open = opener(f"{good}  a.exe", clen=5000)
+    got, _, _ = u.download_and_verify(res(name="a.exe"), dest_dir=tmp)
+    check(not got, "업데이트: 다운로드 중간 끊김 → 설치 안 함")
+    check(not any(sent), "업데이트: 다운로드 서버로 GitHub 토큰 보내지 않음")
+    check(u._clean_token("여기에_입력") == "", "설정 예시값('여기에_입력')을 토큰으로 쓰지 않음")
+
+
+# ── 10. 설치기·제거기 ─────────────────────────────────────────────
+def test_installer(tmp: Path) -> None:
+    import installer_app as ia
+
+    check(ia.safe_install_dir(tmp).name == "InstaAutoStudio", "아무 폴더를 골라도 전용 하위 폴더에 설치")
+    (tmp / "old").mkdir()
+    (tmp / "old" / ia.EXE_NAME).write_text("")
+    check(ia.safe_install_dir(tmp / "old") == tmp / "old", "이미 설치된 위치는 업데이트 때 그대로 사용")
+    d = tmp / "InstaAutoStudio"
+    d.mkdir()
+    bat = ia._write_uninstaller_bat(d, Path("d.lnk"), Path("s.lnk")).read_text("utf8")
+    check("_internal" in bat and f'rmdir /S /Q ""{d}""' not in bat, "제거하기는 프로그램 파일만 지우고 설정·결과물 보존")
+
+
+# ── 11. 예약·설정 저장 ───────────────────────────────────────────
+def test_schedule_and_storage(tmp: Path) -> None:
+    from core.scheduler_manager import compute_jittered_time
+    from core import storage
+
+    wrong = [t for _ in range(2000) for b in ("00:02", "23:58") for t in [compute_jittered_time(b, 10)]
+             if (b == "00:02" and t > "12") or (b == "23:58" and t < "12")]
+    check(not wrong, "예약 시각이 자정을 넘어 하루 밀리지 않음", str(wrong[:2]))
+    p = tmp / "s.json"
+    storage.save_json(p, {"a": 1})
+    check(storage.load_json(p, {}) == {"a": 1} and not list(tmp.glob("s.json.*.tmp")), "설정 파일 원자적 저장")
+
+
+# ── 12. 화면 배치: 메뉴가 작업 순서대로 묶이고 모든 페이지로 이동되는지 ──
+def test_layout() -> None:
+    from PySide6.QtWidgets import QApplication, QLabel
+    import main as app_main
+
+    app = QApplication.instance() or QApplication([])
+    w = app_main.InstaAutoStudioMainWindow()
+    groups = [x.text() for x in w.findChildren(QLabel) if x.objectName() == "SidebarGroup"]
+    check(groups == ["① 만들기", "② 올리기", "③ 관리"], "사이드바를 만들기 → 올리기 → 관리 순서로 묶음", " / ".join(groups))
+    moved = []
+    for key in w._nav_buttons:
+        w.navigate_to(key)
+        if w.stack.currentWidget() is not w._page_map[key]:
+            moved.append(key)
+    check(not moved and len(w._nav_buttons) == 10, "메뉴 10개 모두 해당 화면으로 이동", ",".join(moved))
+    texts = [b.text() for b in w.home_page.findChildren(type(w.btn_four))]
+    check(any("오늘의 소재로" in t for t in texts) and any("완성 폴더" in t for t in texts) and any("자동 업로드" in t for t in texts),
+          "홈 화면에 1 만들기 · 2 확인하기 · 3 올리기 단계 버튼")
+    w.close()
+    app.processEvents()
+
+
+# ── 13. 릴스 실제 영상 (무료 영상 · 허락된 채널 · 위로 릴스) ─────────
+def _test_video(path: Path, seconds: int = 6, size: str = "1080x1920") -> Path:
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=30", "-t", str(seconds),
+                    "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", str(path)], check=True)
+    return path
+
+
+def test_real_video(tmp: Path) -> None:
+    import shutil as _sh
+    if not _sh.which("ffmpeg"):
+        check(False, "ffmpeg 없음 · 영상 테스트 건너뜀")
+        return
+    from core import stock_video as sv, format_engine as e, image_pipeline as ip, media_fetcher as mf
+    from core import broadcast_frames as bf, carousel_policy as cp
+
+    video = _test_video(tmp / "src.mp4")
+    data = video.read_bytes()
+    answers = {"query": "job center counter", "generic_ok": True}
+    saved = (sv.keys, ip._get_json, mf._http_get_bytes, e.ask, e.check_photo, ip.stock_keys, cp.profile, e.ai_session.PHOTOS)
+    try:
+        ip.stock_keys = lambda: {"pexels": "여기에_입력", "unsplash": "", "pixabay": ""}
+        check(not sv.available(), "무료 영상 키가 예시값이면 검색하지 않음")
+        sv.keys = lambda: {"pexels": "k"}
+        ip._get_json = lambda url, headers=None, timeout=12: {"videos": [{"duration": 6, "url": "https://www.pexels.com/video/1", "user": {"name": "촬영자"},
+                                                                          "video_files": [{"file_type": "video/mp4", "link": "https://videos.pexels.com/a.mp4", "width": 1080, "height": 1920}]}]}
+        mf._http_get_bytes = lambda url, timeout=6, max_bytes=0, **k: (data, url)
+        e.ask = lambda work, stage, payload, images=None: dict(answers) if stage == "video_query" else {"numbers": [1, 0]}
+        e.check_photo = lambda *a, **k: "영상 장면 일치"
+        got = sv.find_clip(tmp, "실업급여 신청은 고용센터에서", 4.0)
+        check(bool(got) and got[0].endswith(".mp4") and "Pexels" in got[2] and "촬영자" in got[2], "컷 문장에 맞는 무료 실제 영상 사용 (출처·촬영자 기록)", str(got and got[2]))
+        answers["generic_ok"] = False
+        check(sv.find_clip(tmp, "BESTie 멤버가 무대에서", 4.0) is None, "특정 인물·행사 장면은 일반 영상으로 대신하지 않음")
+        answers["generic_ok"] = True
+        for mode in (True, False):
+            e.ai_session.PHOTOS = mode
+            path, _, ev = e._picture_once(tmp, 0, dict(text="실업급여 신청은 고용센터에서", person="", seconds=4, source_title="고용보험"), "", "")
+            check(path.endswith(".mp4") and "Pexels" in ev, f"{'Claude' if mode else 'Codex'} 모드 릴스 컷: 실제 영상이 사진보다 먼저")
+
+        # 허락받은 채널
+        cp.profile = lambda: {"channels": ["소속사채널", "@MusicShow"]}
+        check(bf.allowed() == {"@소속사채널", "@musicshow"}, "등록한 허락 채널만 사용")
+        cp.profile = lambda: {}
+        check(bf.allowed() == bf.HANDLES, "채널을 비우면 기본 뉴스 채널")
+        wide = _test_video(tmp / "news.mp4", 20, "1920x1080")
+        old_videos = bf._videos
+        bf._videos = lambda dest, title, limit=6: iter([(0, wide, "https://www.youtube.com/watch?v=abcdefghijk", "@musicshow")])
+        rows = [dict(text="첫 무대를 보면", image="", cast=""), dict(text="다음 무대", image="", cast="")]
+        try:
+            bf.collect_clips(tmp, rows, "BESTie 첫 무대", 4.0)
+        finally:
+            bf._videos = old_videos
+        ok = rows[0].get("clip") and abs(e.duration(rows[0]["clip"]) - 4.3) < 0.3 and "&t=" in rows[0]["clip_url"] and not rows[1].get("clip")
+        check(bool(ok), "허락 채널 영상에서 컷에 맞는 구간을 4초로 잘라 씀 (출처 주소·시간 기록)")
+        e.ai_session.PHOTOS = True
+        path, _, ev = e._picture_once(tmp, 0, dict(rows[0], person=""), "", "")
+        check(path == rows[0]["clip"] and "youtube.com" in ev, "잘라 둔 방송 구간을 문장과 대조 후 릴스 컷으로 사용")
+
+        # 네 가지 형식 릴스 내보내기: 영상 컷이 실제 영상으로 들어가는지
+        if not Path(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "malgunbd.ttf").is_file() and korean_font():
+            fonts = tmp / "win" / "Fonts"  # 리눅스 테스트 환경용 글꼴 연결(윈도우·맥은 기본 글꼴 사용)
+            fonts.mkdir(parents=True)
+            (fonts / "malgunbd.ttf").symlink_to(korean_font())
+            os.environ["WINDIR"] = str(tmp / "win")
+        cut = dict(text="실업급여 신청은 고용센터에서", person="", image=got[0], seconds=4, audio="")
+        out = e.export(tmp, 0, [cut, cut], "캡션", "")
+        check((out / "reels.mp4").is_file() and abs(e.duration(out / "reels.mp4") - 8) < 0.3, "릴스 MP4에 실제 영상 컷이 그대로 들어감")
+    finally:
+        sv.keys, ip._get_json, mf._http_get_bytes, e.ask, e.check_photo, ip.stock_keys, cp.profile, e.ai_session.PHOTOS = saved
+
+    # 위로 릴스: 실사만, 영상 컷 처리
+    from core import comfort_reels as cr, music_reels as mr
+    check(set(cr.REEL_STYLES) <= {"photo", "film", "photos"} and cr.ReelProject.__dataclass_fields__["reel_style"].default == "photo",
+          "위로 릴스 기본 실사 · 그림체 선택지 제거")
+    clip = _test_video(tmp / "comfort.mp4", 8)
+    check(cr._validate_media(clip)[0] and cr.still_image(clip).size == (1080, 1920), "위로 릴스 영상 컷 확인·미리보기 화면")
+    p = cr.create_reel_project(topic="퇴근길 위로", out_root=tmp / "reels")
+    p.cuts = [cr.ReelCut(index=1, narration="오늘도 버텨 준 당신에게", subtitle="")]
+    c = p.cuts[0]
+    c.image_path = str(clip)
+    c.image_hash = cr._image_hash(p, c)
+    c.qa_pass = True
+    p.qa_overall_pass = True
+    p.stage_status["step4_qa"] = "done"
+    p.audio_mode = "silent"
+    try:
+        mr.export(p)
+        check(Path(p.output_mp4_path).is_file() and p.total_duration_sec >= 3, "위로 릴스 MP4에 실제 영상 컷이 들어감", f"{p.total_duration_sec:.1f}초")
+    except Exception as exc:
+        check(False, "위로 릴스 영상 컷 내보내기", str(exc)[:200])
+
+
+def main() -> int:
+    tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
+             test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video]
+    for t in tests:
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                if t.__code__.co_argcount:
+                    t(Path(td))
+                else:
+                    t()
+            except Exception as exc:  # 테스트 자체 오류도 실패로 센다
+                import traceback
+
+                traceback.print_exc()
+                check(False, f"{t.__name__} 실행 오류", str(exc))
+    failed = [n for ok, n in RESULTS if not ok]
+    print(f"\n합계 {len(RESULTS)}개 · 통과 {len(RESULTS) - len(failed)} · 실패 {len(failed)}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

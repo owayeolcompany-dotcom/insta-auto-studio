@@ -1,0 +1,90 @@
+# 윈도우·맥 배포 파일을 만들어 '초안(Draft)' 릴리스로 올린다.
+# 게시(Publish)는 사람이 GitHub 화면에서 누른다. 게시 전에는 자동 업데이트가 나가지 않는다.
+# 실행: 프로그램/version.py 가 바뀌어 main 에 올라오면 자동, 또는 Actions 화면에서 수동 실행.
+name: build-release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "프로그램/version.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: 버전 확인 (이미 게시된 버전이면 중단)
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER=$(python -c "import sys; sys.path.insert(0, '프로그램'); import version; print(version.APP_VERSION.strip())")
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          state=$(gh release view "v$VER" --json isDraft --jq '.isDraft' 2>/dev/null || echo none)
+          if [ "$state" = "false" ]; then echo "v$VER 은 이미 게시됨 · 버전을 올린 뒤 다시 실행하세요."; exit 1; fi
+          echo "버전 v$VER (기존 상태: $state)"
+
+      - name: 빌드 도구 설치
+        shell: bash
+        run: python -m pip install -r requirements-build.txt
+
+      - name: 검사 (고용보험 12장 형식 검사 + 형식 화면)
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -X utf8 -B review/check.py
+          cd 프로그램 && python -X utf8 -B main.py --check-formats
+
+      - name: 윈도우·맥 배포 파일 만들기
+        shell: bash
+        run: |
+          python -X utf8 배포/package_release.py
+          python -X utf8 배포/mac_package.py
+
+      - name: 이름 정리 · SHA256SUMS
+        shell: bash
+        working-directory: 배포
+        run: |
+          set -euo pipefail
+          mkdir -p ../out
+          cp "인스타_오토_스튜디오_설치.exe" "../out/InstaAutoStudio_Setup_v$VER.exe"
+          cp "인스타_오토_스튜디오_v$VER.zip" "../out/InstaAutoStudio_Windows_v$VER.zip"
+          cp "인스타_오토_스튜디오_다른PC용_v$VER.zip" "../out/InstaAutoStudio_Portable_v$VER.zip"
+          cp "InstaAutoStudio_mac_v$VER.zip" "../out/InstaAutoStudio_mac_v$VER.zip"
+          cd ../out
+          sha256sum InstaAutoStudio_* | sed 's/ \*/  /' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -la
+
+      - name: 초안 릴리스에 올리기
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            gh release upload "v$VER" out/* --clobber
+            gh release edit "v$VER" --draft --notes-file 배포/RELEASE_NOTES.md
+          else
+            gh release create "v$VER" out/* --draft --target "$GITHUB_SHA" \
+              --title "인스타 오토 스튜디오 v$VER" --notes-file 배포/RELEASE_NOTES.md
+          fi
+          gh release view "v$VER" --json url,isDraft,assets --jq '{url, isDraft, assets: [.assets[].name]}'

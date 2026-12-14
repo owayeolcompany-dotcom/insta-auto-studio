@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+배포/_build_*/
+배포/_inst_*/
+배포/*.zip
+배포/*.exe
+배포/SHA256SUMS.txt
+배포/인스타_오토_스튜디오/

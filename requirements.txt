@@ -1,0 +1,6 @@
+PySide6-Essentials==6.12.1
+Pillow==13.0.0
+numpy==2.5.5
+truststore==0.10.5
+soundfile==0.14.0
+qrcode==8.2

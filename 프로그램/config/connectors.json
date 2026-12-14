@@ -1,0 +1,49 @@
+{
+  "roles": {
+    "topic_engine": "auto",
+    "writer_engine": "auto",
+    "image_engine": "builtin"
+  },
+  "openai": {
+    "enabled": false,
+    "api_key": "여기에_입력",
+    "text_model": "gpt-4.1",
+    "image_model": "gpt-image-1"
+  },
+  "codex": {
+    "enabled": false,
+    "cli_path": "",
+    "model": "자동 (구독 기본)"
+  },
+  "claude": {
+    "enabled": false,
+    "api_key": "여기에_입력",
+    "model": "claude-sonnet-4-6",
+    "cli_path": "",
+    "prefer_cli": true
+  },
+  "gemini": {
+    "enabled": false,
+    "api_key": "여기에_입력",
+    "text_model": "gemini-2.5-pro",
+    "image_model": "imagen-3.0-generate-002",
+    "agy_endpoint": ""
+  },
+  "jev_search": {
+    "enabled": false,
+    "priority": true,
+    "base_url": ""
+  },
+  "image_gen": {
+    "provider": "builtin",
+    "local_url": "",
+    "auto_generate_bg": false,
+    "image_style": "photo",
+    "custom_style_prompt": ""
+  },
+  "stock_images": {
+    "pexels_key": "여기에_입력",
+    "unsplash_key": "여기에_입력",
+    "pixabay_key": "여기에_입력"
+  }
+}

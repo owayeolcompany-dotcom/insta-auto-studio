@@ -1,0 +1,43 @@
+{
+  "tools": {
+    "adb_path": "",
+    "ffmpeg_path": "",
+    "ytdlp_path": ""
+  },
+  "custom_connections": [
+    {
+      "name": "예시",
+      "target": "여기에_입력"
+    }
+  ],
+  "topic": {
+    "auto_recommend_on_start": false,
+    "include_keywords": "",
+    "exclude_keywords": "",
+    "youtube_api_key": "여기에_입력",
+    "categories": {
+      "유튜브 재가공": true,
+      "정보성 꿀팁": true,
+      "이슈성": true,
+      "국뽕 확장": true,
+      "연예인": true
+    }
+  },
+  "wireless": {
+    "auto_connect_on_start": false,
+    "last_endpoints": []
+  },
+  "cookie": {
+    "category_key": "senior_health",
+    "keywords": "",
+    "include_category_search": true,
+    "target_likes": 10,
+    "target_saves": 5,
+    "strict_category_filter": true
+  },
+  "design": {
+    "template": "story",
+    "font_path": "",
+    "font_scale": "xlarge"
+  }
+}

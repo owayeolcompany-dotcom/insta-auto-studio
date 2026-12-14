@@ -1,0 +1,25 @@
+--- a/core/carousel_policy.py
++++ b/core/carousel_policy.py
+@@ -31,7 +31,7 @@
+         "추가 명령은 해당 분야의 사실·소재 및 사진 출처에 우선 적용한다. 04는 새 이미지, 05는 실제 사진만 사용. "
+         "제목은 한 문장을 정확히 세 줄로, 본문은 장마다 한두 줄. 한 문장을 2~3장에 걸쳐 전개한다. "
+         "각 문장의 마지막 장에만 end=true, 마지막 어미는 함/됨/했음/임/음 등 명사형. "
+-        "핵심은 마지막 3분의 1에서만 공개한다. 각 장의 강조어 keyword는 본문에 있는 단어 하나. "
++        "핵심은 마지막 3분의 1에서만 공개한다. 본문 마지막도 반드시 2~3장 한 문장으로 짧고 자연스럽게 구성한다. 각 장의 강조어 keyword는 본문에 있는 단어 하나. "
+         "각 장의 scene은 실제로 보여야 하는 구체적인 주체와 행동. 확정 사실 밖의 내용은 만들지 않는다. "
+         "저장·공유 유도는 게시 설명에만 작성. 본문·이름·숫자 등 근거가 부족하면 reason을 쓰고 items를 비운다.")
+ 
+@@ -85,7 +85,7 @@
+             if len(part) not in (2,3) or not tail or not ('가'<=tail[-1]<='힣' and (ord(tail[-1])-0xac00)%28 in (10,16)):
+                 raise ValueError(f"{j+1}장 문장 종결 오류 · 본문은 2장부터 2~3장씩 묶고 마지막 장만 함/됨/음/임으로 끝내세요.")
+             result.append(part);part=[]
+-        elif len(part)>=3 or not tail.endswith(CONTINUING_ENDINGS+('라서','해서','면','때문에','라며','며','니','데','지만','으며')):
++        elif len(part)>=3 or not tail.endswith(CONTINUING_ENDINGS+('라서','해서','돼도','해도','어도','아도','여도','라도','면','때문에','라며','며','니','데','지만','으며')):
+             raise ValueError(f"{j+1}장 연결 오류 · 문장 중간은 고/는데/면/지만 등으로 이어 쓰고 세 번째 장까지 끝내세요.")
+     if part:raise ValueError("마지막 문장 미완성")
+     return result
+@@ -251,3 +251,4 @@
+     if not budget[0]:raise ValueError("장면 검수 한도에 도달했습니다.")
+     return e.picture(work,1,row,medium+" / "+row.get("scene",""),feedback=feedback,budget=budget)
+ 
++

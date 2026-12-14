@@ -1,0 +1,1151 @@
+{
+  "formats": [
+    {
+      "name": "릴스",
+      "goal": "움직임으로 과정을 보여줄 때",
+      "height": 1920,
+      "flow": [
+        "0~2초 / 결과 먼저 / 바뀐 상태가 첫 화면에서 바로 보이게 합니다.",
+        "2~5초 / 출발점 / 무엇을 바꿨는지 이전 상태를 같은 구도로 보여줍니다.",
+        "5~16초 / 핵심 동작 / 꼭 필요한 동작 두세 개를 순서대로 보여줍니다.",
+        "16~20초 / 결과 확인 / 처음과 같은 각도로 비교하고 따라 할 때 중요한 점을 남깁니다."
+      ],
+      "check": [
+        "첫 장면만 봐도 무엇이 달라지는지 보인다.",
+        "무음으로 봐도 순서를 이해할 수 있고 자막이 버튼에 가리지 않는다.",
+        "중요한 손동작과 말끝이 잘리지 않고 전후를 비교할 수 있다."
+      ],
+      "metric": "평균 시청 시간과 공유 수"
+    },
+    {
+      "name": "캐러셀",
+      "goal": "순서나 차이를 다시 읽을 때",
+      "height": 1350,
+      "flow": [
+        "1장 / 표지 / 누가 무엇을 얻는지 사진과 짧은 제목으로 알립니다.",
+        "2장 / 문제와 기준 / 출발점과 비교 기준을 제시합니다. 이 장만 봐도 주제가 보여야 합니다.",
+        "3~5장 / 한 장에 한 단계 / 사진 하나에 행동 하나를 붙입니다. 페이지 번호는 같은 위치에 둡니다.",
+        "6장 / 요약 / 다시 펼쳐 보지 않아도 쓸 수 있게 핵심을 체크리스트로 모읍니다."
+      ],
+      "check": [
+        "첫 장에서 얻을 정보가 분명하고 둘째 장에서 바로 설명이 시작된다.",
+        "한 장마다 제목과 정보가 하나로 연결되며 확대 없이 읽힌다.",
+        "순서와 잘림을 실제로 넘겨 확인했고 마지막 장만으로 복습할 수 있다."
+      ],
+      "metric": "도달 대비 저장 수와 공유 수"
+    },
+    {
+      "name": "단일 게시물",
+      "goal": "한눈에 결론을 전할 때",
+      "height": 1350,
+      "flow": [
+        "한 장 / 대표 사진과 결론 / 설명은 캡션으로 분리"
+      ],
+      "check": [
+        "작은 화면에서 2초만 봐도 핵심 대상이 눈에 들어온다.",
+        "비교 사진은 구도가 같고 조건이나 단위가 빠지지 않았다.",
+        "캡션을 펼치지 않아도 주제가 통하고 프로필에서 중요한 부분이 잘리지 않는다."
+      ],
+      "metric": "도달 대비 공유 수 또는 프로필 방문 수"
+    },
+    {
+      "name": "스토리",
+      "goal": "팔로워에게 묻고 반응을 받을 때",
+      "height": 1920,
+      "flow": [
+        "1컷 / 상황 / 사진 한 장으로 맥락을 제시합니다. 앞 게시물을 보지 않은 사람도 이해할 수 있어야 합니다.",
+        "2컷 / 선택 / 두 가지 중 고르게 하거나 질문 하나를 받습니다. 참여 방식은 한 가지만 둡니다.",
+        "3컷 / 후속 안내 / 결과를 언제 어디에 공개할지 또는 관련 게시물을 어디서 볼지 알려줍니다."
+      ],
+      "check": [
+        "앞선 게시물을 안 본 사람도 첫 컷을 이해할 수 있다.",
+        "스티커가 실제로 작동하며 앱 메뉴와 겹치지 않는다.",
+        "공개 대상과 응답 확인 시점, 결과를 공유할 방법을 정했다."
+      ],
+      "metric": "투표 참여율과 첫 컷 대비 마지막 컷 도달 비율"
+    }
+  ],
+  "groups": [
+    "릴스",
+    "캐러셀",
+    "단일 사진",
+    "스토리",
+    "라이브",
+    "건강 정보",
+    "연애·심리",
+    "해외 감동 사연",
+    "생활 꿀팁",
+    "명언·동기부여"
+  ],
+  "references": [
+    [
+      {
+        "u": "instagram",
+        "f": 684181466,
+        "v": 78175974,
+        "n": 8,
+        "url": "https://www.instagram.com/p/DgF28H6PcXh/",
+        "date": "2026-11-24",
+        "name": "인스타그램",
+        "note": "서로 다른 크리에이터의 영상을 한 계정에서 소개할 때 첫 화면과 원작자 표기를 비교해 보세요."
+      },
+      {
+        "u": "leomessi",
+        "f": 515583400,
+        "v": 47189166,
+        "n": 5,
+        "url": "https://www.instagram.com/p/DfVG2rhNDBf/",
+        "date": "2026-11-05",
+        "name": "리오넬 메시",
+        "note": "경기 영상에서 선수의 얼굴과 관중의 반응을 어느 순간에 번갈아 보여주는지 살펴보세요."
+      },
+      {
+        "u": "kyliejenner",
+        "f": 379017632,
+        "v": 23563053,
+        "n": 2,
+        "url": "https://www.instagram.com/p/Df4_cP_omXz/",
+        "date": "2026-11-19",
+        "name": "카일리 제너",
+        "note": "일상 속 제품을 보여줄 때 인물과 제품 중 무엇을 먼저 화면에 담는지 비교해 보세요."
+      },
+      {
+        "u": "khaby00",
+        "f": 77409231,
+        "v": 16944646,
+        "n": 11,
+        "url": "https://www.instagram.com/p/DePXzh9CsL8/",
+        "date": "2026-10-09",
+        "name": "카비 라메",
+        "note": "소리 없이 봐도 반전이 이해되는지, 표정이 바뀌기 직전의 간격을 눈여겨보세요."
+      },
+      {
+        "u": "mrbeast",
+        "f": 91600296,
+        "v": 15289143,
+        "n": 5,
+        "url": "https://www.instagram.com/p/DgQ999Mi7Xm/",
+        "date": "2026-11-28",
+        "name": "미스터비스트",
+        "note": "첫 장면만 보고 도전의 목표와 규모를 얼마나 빨리 파악할 수 있는지 확인하세요."
+      },
+      {
+        "u": "badgalriri",
+        "f": 144891196,
+        "v": 14761093,
+        "n": 5,
+        "url": "https://www.instagram.com/p/Df6R9WuTvqt/",
+        "date": "2026-11-19",
+        "name": "리한나",
+        "note": "음악이 바뀌는 지점과 의상이나 화면이 전환되는 지점을 맞춰 보세요."
+      },
+      {
+        "u": "fabriziorom",
+        "f": 51184371,
+        "v": 14057923,
+        "n": 2,
+        "url": "https://www.instagram.com/p/Dg22HJZx53r/",
+        "date": "2026-12-13",
+        "name": "파브리치오 로마노",
+        "note": "이적 소식을 전하는 첫 문장과 화면 자막에서 선수 이름이 언제 나오는지 보세요."
+      },
+      {
+        "u": "zachking",
+        "f": 31981707,
+        "v": 12687422,
+        "n": 11,
+        "url": "https://www.instagram.com/p/Dflc1avyhRs/",
+        "date": "2026-11-11",
+        "name": "잭 킹",
+        "note": "착시가 일어나는 순간 앞뒤로 어떤 물체가 화면을 가리는지 찾아보세요."
+      },
+      {
+        "u": "nike",
+        "f": 289546292,
+        "v": 11666587,
+        "n": 3,
+        "url": "https://www.instagram.com/p/Df0U_JQP8Y3/",
+        "date": "2026-11-17",
+        "name": "나이키",
+        "note": "선수의 동작과 효과음이 맞물리는 순간, 로고가 등장하는 위치를 비교하세요."
+      },
+      {
+        "u": "neymarjr",
+        "f": 240048828,
+        "v": 11620530,
+        "n": 7,
+        "url": "https://www.instagram.com/p/DgsqOxNsDl-/",
+        "date": "2026-12-09",
+        "name": "네이마르",
+        "note": "경기 하이라이트와 훈련장의 짧은 일상에서 편집 속도가 어떻게 달라지는지 보세요."
+      }
+    ],
+    [
+      {
+        "u": "cristiano",
+        "f": 679371008,
+        "v": 5302042,
+        "n": 7,
+        "url": "https://www.instagram.com/p/DgIzlihABGe/",
+        "date": "2026-11-25",
+        "name": "크리스티아누 호날두",
+        "note": "승리를 보여주는 첫 사진과 동료들이 등장하는 후속 사진의 역할을 비교하세요."
+      },
+      {
+        "u": "k.mbappe",
+        "f": 136909009,
+        "v": 4108830,
+        "n": 9,
+        "url": "https://www.instagram.com/p/De72pKbghl4/",
+        "date": "2026-10-26",
+        "name": "킬리안 음바페",
+        "note": "같은 경기의 전신 사진과 표정이 드러나는 근접 사진을 어떤 순서로 놓는지 살펴보세요."
+      },
+      {
+        "u": "zendaya",
+        "f": 177495668,
+        "v": 3334260,
+        "n": 2,
+        "url": "https://www.instagram.com/p/DgknjfimBZh/",
+        "date": "2026-12-06",
+        "name": "젠데이아",
+        "note": "의상 전체와 작은 장신구를 보여주는 사진이 어떻게 연결되는지 살펴보세요."
+      },
+      {
+        "u": "kendalljenner",
+        "f": 275998188,
+        "v": 2260315,
+        "n": 8,
+        "url": "https://www.instagram.com/p/DfaohZ7mzbV/",
+        "date": "2026-11-07",
+        "name": "켄들 제너",
+        "note": "사진의 색감과 촬영 거리를 바꿔 가며 일상 사진 여러 장을 묶는 방식을 보세요."
+      },
+      {
+        "u": "vinijr",
+        "f": 63143561,
+        "v": 1971956,
+        "n": 10,
+        "url": "https://www.instagram.com/p/De9pUV2iE5Y/",
+        "date": "2026-10-27",
+        "name": "비니시우스 주니오르",
+        "note": "경기 직후의 감정을 대표할 표지 사진 한 장을 고르는 기준을 관찰하세요."
+      },
+      {
+        "u": "sooyaaa__",
+        "f": 79682926,
+        "v": 1715892,
+        "n": 12,
+        "url": "https://www.instagram.com/p/Df3x8PyCW9e/",
+        "date": "2026-11-18",
+        "name": "지수",
+        "note": "공식 촬영 컷과 현장 뒷모습을 섞을 때 어떤 사진을 맨 뒤에 두는지 보세요."
+      },
+      {
+        "u": "dualipa",
+        "f": 88660117,
+        "v": 1472938,
+        "n": 10,
+        "url": "https://www.instagram.com/p/DfNPlyvlBzd/",
+        "date": "2026-11-02",
+        "name": "두아 리파",
+        "note": "여행지의 풍경과 인물, 소품을 번갈아 배치하는 포토 덤프 구성을 살펴보세요."
+      },
+      {
+        "u": "arianagrande",
+        "f": 360149861,
+        "v": 1281848,
+        "n": 3,
+        "url": "https://www.instagram.com/p/DgpwYcamIth/",
+        "date": "2026-12-08",
+        "name": "아리아나 그란데",
+        "note": "공연의 분위기를 전달하는 첫 장과 팬을 위한 비하인드 컷을 비교하세요."
+      },
+      {
+        "u": "kimkardashian",
+        "f": 341979655,
+        "v": 1140834,
+        "n": 11,
+        "url": "https://www.instagram.com/p/Dgrr8ahFWKe/",
+        "date": "2026-12-08",
+        "name": "킴 카다시안",
+        "note": "같은 옷을 입은 사진도 포즈와 배경에 따라 어떤 차이가 생기는지 보세요."
+      },
+      {
+        "u": "shakira",
+        "f": 102662850,
+        "v": 746480,
+        "n": 8,
+        "url": "https://www.instagram.com/p/DfFvm36Fmda/",
+        "date": "2026-10-30",
+        "name": "샤키라",
+        "note": "공연 현장의 전체 모습과 무대 위 인물의 표정을 어떤 순서로 묶는지 살펴보세요."
+      }
+    ],
+    [
+      {
+        "u": "avengers",
+        "f": 14606657,
+        "v": 1221548,
+        "n": 2,
+        "url": "https://www.instagram.com/p/DgvrCUXl3K7/",
+        "date": "2026-12-11",
+        "name": "어벤져스",
+        "note": "한 장에 여러 인물을 담을 때 주인공이 먼저 보이도록 배치하는 방식을 살펴보세요."
+      },
+      {
+        "u": "fcbarcelona",
+        "f": 149562546,
+        "v": 1082796,
+        "n": 2,
+        "url": "https://www.instagram.com/p/Dg3C8W1AO4c/",
+        "date": "2026-12-13",
+        "name": "FC 바르셀로나",
+        "note": "경기 결과를 사진 한 장에 담을 때 표정과 숫자 중 무엇이 먼저 보이는지 확인하세요."
+      },
+      {
+        "u": "davidbeckham",
+        "f": 87207363,
+        "v": 559658,
+        "n": 2,
+        "url": "https://www.instagram.com/p/DgydJevIxM1/",
+        "date": "2026-12-11",
+        "name": "데이비드 베컴",
+        "note": "인물 사진에 개인적인 기억을 덧붙이는 캡션의 첫 문장을 살펴보세요."
+      },
+      {
+        "u": "marvel",
+        "f": 65527218,
+        "v": 410659,
+        "n": 2,
+        "url": "https://www.instagram.com/p/DgygifWDGvW/",
+        "date": "2026-12-12",
+        "name": "마블",
+        "note": "작은 피드에서도 작품을 알아보게 만드는 색상과 제목 배치를 비교해 보세요."
+      },
+      {
+        "u": "nasa",
+        "f": 104313182,
+        "v": 330459,
+        "n": 5,
+        "url": "https://www.instagram.com/p/DgvH6R6lza9/",
+        "date": "2026-12-10",
+        "name": "미국 항공우주국",
+        "note": "사진만으로 알기 어려운 크기와 거리를 캡션에서 어떤 비교로 설명하는지 보세요."
+      },
+      {
+        "u": "realmadrid",
+        "f": 182521397,
+        "v": 272406,
+        "n": 4,
+        "url": "https://www.instagram.com/p/Dg2Xpm3Tg6P/",
+        "date": "2026-12-12",
+        "name": "레알 마드리드",
+        "note": "선수의 시선과 몸짓만으로 경기의 분위기를 전달하는 사진을 찾아보세요."
+      },
+      {
+        "u": "ufc",
+        "f": 51097882,
+        "v": 149270,
+        "n": 6,
+        "url": "https://www.instagram.com/p/Dg39s0RpJOe/",
+        "date": "2026-12-13",
+        "name": "UFC",
+        "note": "경기 사진과 선수 이름을 함께 배치할 때 시선이 어디로 향하는지 살펴보세요."
+      },
+      {
+        "u": "espnfc",
+        "f": 7721649,
+        "v": 69216,
+        "n": 2,
+        "url": "https://www.instagram.com/p/Dg2_ilIDFDA/",
+        "date": "2026-12-13",
+        "name": "ESPN FC",
+        "note": "축구 소식 한 건을 선수 사진과 짧은 문구로 요약하는 배치를 확인하세요."
+      },
+      {
+        "u": "time",
+        "f": 12841432,
+        "v": 53549,
+        "n": 4,
+        "url": "https://www.instagram.com/p/DgsEOsagAJ_/",
+        "date": "2026-12-08",
+        "name": "타임",
+        "note": "잡지 표지처럼 인물과 제목을 겹쳐도 글자가 읽히는 배치를 확인하세요."
+      },
+      {
+        "u": "brfootball",
+        "f": 15898943,
+        "v": 26019,
+        "n": 2,
+        "url": "https://www.instagram.com/p/Dg3IvdaIHWM/",
+        "date": "2026-12-13",
+        "name": "블리처 리포트 풋볼",
+        "note": "경기 이슈를 일러스트 한 장으로 압축할 때 인물의 크기와 위치를 살펴보세요."
+      }
+    ],
+    [
+      {
+        "u": "therock",
+        "f": 378218425,
+        "h": [
+          "TIKTOK",
+          "TWITTER",
+          "FACEBOOK"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/17934390836227915/",
+        "name": "드웨인 존슨",
+        "note": "다른 소셜 채널 이름을 메뉴로 쓴 구성을 살펴보세요."
+      },
+      {
+        "u": "khloekardashian",
+        "f": 289527416,
+        "h": [
+          "Aesthetic",
+          "Nails",
+          "Aesthetic"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/17928776943031194/",
+        "name": "클로에 카다시안",
+        "note": "스타일과 네일처럼 관심사별로 폴더를 구분하는 방식을 보세요."
+      },
+      {
+        "u": "victoriassecret",
+        "f": 79046876,
+        "h": [
+          "🪽",
+          "OUR GUIDELINES"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18075873659637003/",
+        "name": "빅토리아 시크릿",
+        "note": "브랜드 상징 하나로 만든 제목과 안내용 문구의 차이를 보세요."
+      },
+      {
+        "u": "zara",
+        "f": 61645173,
+        "h": [
+          "ZARA SKI",
+          "PARTY",
+          "THE NEW"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18120982948781578/",
+        "name": "자라",
+        "note": "스키와 파티처럼 옷을 입는 상황에 따라 분류한 메뉴를 비교하세요."
+      },
+      {
+        "u": "hudabeauty",
+        "f": 56153260,
+        "h": [
+          "EBI FRAGRANCE💎🩷",
+          "CYBERFEST",
+          "BRONZE FILTER"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18150647131495292/",
+        "name": "후다 뷰티",
+        "note": "신제품과 기간 한정 행사를 구분하는 제목을 살펴보세요."
+      },
+      {
+        "u": "louisvuitton",
+        "f": 54943147,
+        "h": [
+          "Arts & Culture",
+          "SS27",
+          "L’Alma"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18380912449150100/",
+        "name": "루이 비통",
+        "note": "문화 행사와 시즌 컬렉션을 같은 줄에서 구별하는 방법을 보세요."
+      },
+      {
+        "u": "gucci",
+        "f": 50414454,
+        "h": [
+          "The Store M’s",
+          "The Store W’s",
+          "GucciCore"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18582161467068682/",
+        "name": "구찌",
+        "note": "매장 콘텐츠를 대상별로 나누면서 제목의 형식을 통일한 사례예요."
+      },
+      {
+        "u": "dior",
+        "f": 46609974,
+        "h": [
+          "Dior Fall 27",
+          "Dior Summer 27",
+          "Couture FW27"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18104388158552099/",
+        "name": "디올",
+        "note": "연도와 계절을 조합해 과거 컬렉션을 찾아보기 쉽게 만든 구성이에요."
+      },
+      {
+        "u": "hm",
+        "f": 38106759,
+        "h": [
+          "&ELIE SAAB",
+          "H&M&YOU&I",
+          "&WARDROBE.NYC"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/18186452002423246/",
+        "name": "H&M",
+        "note": "협업 상대의 이름이 한눈에 들어오는 메뉴 구성을 참고하세요."
+      },
+      {
+        "u": "prada",
+        "f": 33569197,
+        "h": [
+          "FondazionePrada",
+          "Prada Holiday",
+          "Prada Index"
+        ],
+        "url": "https://www.instagram.com/stories/highlights/17961800839412741/",
+        "name": "프라다",
+        "note": "문화재단과 홀리데이 소식처럼 성격이 다른 주제를 분리한 사례예요."
+      }
+    ],
+    [
+      {
+        "u": "selenagomez",
+        "f": 399990859,
+        "url": "https://perezhilton.com/selena-gomez-addresses-speculation-about-the-way-she-speaks/",
+        "name": "셀레나 고메즈",
+        "note": "팬의 질문에 직접 답한 사례예요. 개인적인 이야기의 공개 범위를 어떻게 정하는지 살펴보세요.",
+        "date": "2025"
+      },
+      {
+        "u": "taylorswift",
+        "f": 270652719,
+        "url": "https://www.elle.com/culture/music/a28485031/taylor-swift-the-archer-lover-instagram-live-recap/",
+        "name": "테일러 스위프트",
+        "note": "앨범 소식을 팬에게 직접 전하는 사례예요. 발표할 정보와 팬의 질문을 어떻게 연결하는지 살펴보세요.",
+        "date": "2019"
+      },
+      {
+        "u": "virat.kohli",
+        "f": 269990127,
+        "url": "https://www.royalchallengers.com/rcb-cricket-news/news/the-day-i-dont-feel-like-playing-this-way-i-will-quit-says-virat-kohli",
+        "name": "비라트 콜리",
+        "note": "동료 선수와의 인터뷰에서 경기 이야기와 개인적인 계획을 연결하는 방식을 보세요.",
+        "date": "2020"
+      },
+      {
+        "u": "jlo",
+        "f": 238479762,
+        "url": "https://www.yahoo.com/lifestyle/jennifer-lopez-just-did-instagram-102200055.html",
+        "name": "제니퍼 로페즈",
+        "note": "일상적인 공간에서 진행하는 방송이 팬과의 거리감에 어떤 영향을 주는지 보세요.",
+        "date": "2022"
+      },
+      {
+        "u": "iamcardib",
+        "f": 160185392,
+        "url": "https://iglives.tv/tag/cardi-b/",
+        "name": "카디 비",
+        "note": "팬과 자유롭게 대화하는 방송에서 댓글을 읽고 화제를 바꾸는 타이밍을 살펴보세요.",
+        "date": "2025"
+      },
+      {
+        "u": "champagnepapi",
+        "f": 139273175,
+        "url": "https://www.dailymotion.com/video/x8rqgpp",
+        "name": "드레이크",
+        "note": "다른 진행자의 방송에 게스트로 참여한 사례예요. 합류 직후의 대화에 주목하세요.",
+        "date": "2020"
+      },
+      {
+        "u": "billieeilish",
+        "f": 122996310,
+        "url": "https://www.independent.co.uk/arts-entertainment/music/news/billie-eilish-instagram-live-fans-los-angeles-finneas-coronavirus-lockdown-a9473731.html",
+        "name": "빌리 아일리시",
+        "note": "팬을 한 명씩 초대해 대화하는 방식과 다음 참여자로 넘어가는 흐름을 보세요.",
+        "date": "2020"
+      },
+      {
+        "u": "lalalalisa_m",
+        "f": 105972470,
+        "url": "https://timesofindia.indiatimes.com/entertainment/k-pop/music/news/blackpink-star-lisa-teases-new-solo-album-during-chaotic-social-media-live-sends-blinks-into-overdrive/articleshow/128904311.cms",
+        "name": "리사",
+        "note": "신곡에 관한 힌트를 언제 공개하고 팬 반응을 기다리는지 살펴보세요.",
+        "date": "2026"
+      },
+      {
+        "u": "jennierubyjane",
+        "f": 89211804,
+        "url": "https://iglives.tv/jennie-blackpink-instagram-live-stream-26-april-2024/",
+        "name": "제니",
+        "note": "팬을 맞이하는 첫인사와 시청자가 모이는 동안의 대화 흐름을 살펴보세요.",
+        "date": "2024"
+      },
+      {
+        "u": "roses_are_rosie",
+        "f": 82617857,
+        "url": "https://iglives.tv/category/singers/rose-blackpink/",
+        "name": "로제",
+        "note": "크리스마스처럼 팬과 공유하는 특정 날짜를 방송 계기로 삼은 사례예요.",
+        "date": "2024"
+      }
+    ],
+    [
+      {
+        "u": "doctor.mike",
+        "f": 5686235,
+        "n": 9,
+        "v": 44171,
+        "url": "https://www.instagram.com/p/DgigHCpyfMI/",
+        "date": "2026-12-05",
+        "last": "2026-12-10",
+        "name": "닥터 마이크",
+        "note": "반응형 릴스 · 화제가 된 건강 주장을 먼저 보여주고 설명과 출처를 구분하는 구성."
+      },
+      {
+        "u": "drjamesdinic",
+        "f": 3801796,
+        "n": 9,
+        "v": 19818,
+        "url": "https://www.instagram.com/p/DgxGNEuhg0z/",
+        "date": "2026-12-10",
+        "last": "2026-12-13",
+        "name": "제임스 디니콜란토니오",
+        "note": "비교 카드 · 한 화면에서 두 항목을 비교하되 기준량과 출처를 같은 위치에 표시."
+      },
+      {
+        "u": "hubermanlab",
+        "f": 8162507,
+        "n": 11,
+        "v": 17429,
+        "url": "https://www.instagram.com/p/DdUAarfunpq/",
+        "date": "2026-09-16",
+        "last": "2026-12-12",
+        "name": "휴버먼 랩",
+        "note": "인터뷰 발췌 · 긴 대화에서 질문 하나만 골라 짧게 소개하고 원문으로 연결."
+      },
+      {
+        "u": "drkaranrajan",
+        "f": 2168208,
+        "n": 11,
+        "v": 11135,
+        "url": "https://www.instagram.com/p/DgnLbFdkW8W/",
+        "date": "2026-12-07",
+        "last": "2026-12-12",
+        "name": "카란 라잔",
+        "note": "질문형 해설 · 시청자가 궁금해하는 신체 현상을 질문으로 열고 그림으로 풀이."
+      },
+      {
+        "u": "dr_idz",
+        "f": 798856,
+        "n": 10,
+        "v": 5739,
+        "url": "https://www.instagram.com/p/DgXvDI3N_uP/",
+        "date": "2026-12-01",
+        "last": "2026-12-13",
+        "name": "닥터 이즈",
+        "note": "팩트체크 · 퍼진 주장과 연구에서 실제로 확인한 범위를 두 장으로 분리."
+      },
+      {
+        "u": "theanxietyhealer",
+        "f": 649930,
+        "n": 5,
+        "v": 4817,
+        "url": "https://www.instagram.com/p/DgboJuMIadj/",
+        "date": "2026-12-06",
+        "last": "2026-12-13",
+        "name": "앨리슨 세포나라",
+        "note": "공감 카드 · 일상에서 불안을 느끼는 상황을 한 장씩 나누고 마지막에 도움받을 곳을 안내."
+      },
+      {
+        "u": "drwillcole",
+        "f": 867237,
+        "n": 7,
+        "v": 3420,
+        "url": "https://www.instagram.com/p/DgySoceiFYg/",
+        "date": "2026-12-11",
+        "last": "2026-12-13",
+        "name": "윌 콜",
+        "note": "대담 시리즈 · 전문가별로 한 가지 주제만 다루고 핵심 질문을 표지에 통일."
+      },
+      {
+        "u": "drericberg",
+        "f": 3005390,
+        "n": 11,
+        "v": 3138,
+        "url": "https://www.instagram.com/p/Dgyf6PutfTQ/",
+        "date": "2026-12-11",
+        "last": "2026-12-13",
+        "name": "에릭 버그",
+        "note": "칠판 설명 · 복잡한 용어를 그림과 화살표로 연결하고 마지막에 핵심 개념을 다시 표시."
+      },
+      {
+        "u": "drmarkhyman",
+        "f": 3840137,
+        "n": 9,
+        "v": 1300,
+        "url": "https://www.instagram.com/p/Dgw45XAHbij/",
+        "date": "2026-12-10",
+        "last": "2026-12-12",
+        "name": "마크 하이먼",
+        "note": "식탁 인터뷰 · 일상적인 식사 장면을 도입으로 삼고 전문가에게 질문을 넘기는 구성."
+      },
+      {
+        "u": "drjasonfung",
+        "f": 449871,
+        "n": 11,
+        "v": 1255,
+        "url": "https://www.instagram.com/p/Dgfzt3FNWME/",
+        "date": "2026-12-04",
+        "last": "2026-12-12",
+        "name": "제이슨 펑",
+        "note": "도표 해설 · 한 번에 그래프 하나만 보여주고 대상과 관찰 기간을 함께 표기."
+      }
+    ],
+    [
+      {
+        "u": "the.holistic.psychologist",
+        "f": 8851936,
+        "n": 9,
+        "v": 18902,
+        "url": "https://www.instagram.com/p/Dgi_thyPOi_/",
+        "date": "2026-12-05",
+        "last": "2026-12-13",
+        "name": "니콜 르페라",
+        "note": "자기 이해 카드 · 반복하는 행동을 먼저 제시하고 스스로 돌아볼 질문으로 마무리."
+      },
+      {
+        "u": "millennial.therapist",
+        "f": 1743081,
+        "n": 11,
+        "v": 13242,
+        "url": "https://www.instagram.com/p/DgsJhLCCPG6/",
+        "date": "2026-12-08",
+        "last": "2026-12-12",
+        "name": "사라 쿠부리치",
+        "note": "한 문장 에세이 · 짧은 문장을 표지에 두고 관계에서 겪는 구체적인 상황을 캡션에 풀기."
+      },
+      {
+        "u": "drjulie",
+        "f": 2224313,
+        "n": 7,
+        "v": 11757,
+        "url": "https://www.instagram.com/p/DfphLXWNkdo/",
+        "date": "2026-11-13",
+        "last": "2026-12-01",
+        "name": "줄리 스미스",
+        "note": "소품 심리학 · 눈에 보이지 않는 감정의 변화를 주변 물건을 이용해 시각적으로 설명."
+      },
+      {
+        "u": "yourdiagnonsense",
+        "f": 608983,
+        "n": 11,
+        "v": 9891,
+        "url": "https://www.instagram.com/p/DgqD93ZFePf/",
+        "date": "2026-12-08",
+        "last": "2026-12-12",
+        "name": "토드 바라츠",
+        "note": "통념 재검토 · 흔한 연애 조언이 잘 맞지 않는 상황을 예시 두 가지로 비교."
+      },
+      {
+        "u": "thematthewhussey",
+        "f": 2500984,
+        "n": 10,
+        "v": 4539,
+        "url": "https://www.instagram.com/p/Dguvqktz9w3/",
+        "date": "2026-12-09",
+        "last": "2026-12-12",
+        "name": "매슈 허시",
+        "note": "사연 상담 · 익명으로 받은 데이트 고민에서 핵심 질문을 골라 짧게 답하기."
+      },
+      {
+        "u": "therapyjeff",
+        "f": 1405904,
+        "n": 12,
+        "v": 4458,
+        "url": "https://www.instagram.com/p/DgcrJnQtml0/",
+        "date": "2026-12-02",
+        "last": "2026-12-12",
+        "name": "제프 귄터",
+        "note": "목록형 릴스 · 연인이 나눌 대화 주제를 하나씩 번호로 구분해 소개."
+      },
+      {
+        "u": "nedratawwab",
+        "f": 1812251,
+        "n": 9,
+        "v": 3674,
+        "url": "https://www.instagram.com/p/Dgu0yCcB8gl/",
+        "date": "2026-12-09",
+        "last": "2026-12-09",
+        "name": "네드라 타와브",
+        "note": "표현 모음 · 거절이나 부탁이 어려운 상황별로 사용할 표현을 카드 한 장씩 정리."
+      },
+      {
+        "u": "estherperelofficial",
+        "f": 2559600,
+        "n": 11,
+        "v": 2848,
+        "url": "https://www.instagram.com/p/Dg1LkFbOg4y/",
+        "date": "2026-12-12",
+        "last": "2026-12-13",
+        "name": "에스더 페렐",
+        "note": "대화 분석 · 갈등 당사자가 같은 말을 서로 어떻게 이해했는지 두 관점으로 소개."
+      },
+      {
+        "u": "therapyforblackgirls",
+        "f": 523391,
+        "n": 12,
+        "v": 1506,
+        "url": "https://www.instagram.com/p/DgNhuYWlfWc/",
+        "date": "2026-11-27",
+        "last": "2026-12-11",
+        "name": "테라피 포 블랙 걸스",
+        "note": "커뮤니티 문답 · 특정 독자층이 겪는 고민을 모아 정기적인 상담 인터뷰로 연결."
+      },
+      {
+        "u": "thesecurerelationship",
+        "f": 1495164,
+        "n": 10,
+        "v": 547,
+        "url": "https://www.instagram.com/p/Dgp6oTGgFQM/",
+        "date": "2026-12-08",
+        "last": "2026-12-13",
+        "name": "줄리 메나노",
+        "note": "관계 도식 · 한 사람의 행동이 상대의 반응으로 이어지는 과정을 순환 그림으로 표현."
+      }
+    ],
+    [
+      {
+        "u": "humansofny",
+        "f": 12580231,
+        "n": 6,
+        "v": 118522,
+        "url": "https://www.instagram.com/p/DdZlM3rMb1_/",
+        "date": "2026-09-18",
+        "last": "2026-11-02",
+        "name": "휴먼스 오브 뉴욕",
+        "note": "인물 구술 기록 · 인물 사진과 당사자의 말로 시작해 한 사람의 경험을 연재."
+      },
+      {
+        "u": "isaiahgarza",
+        "f": 2903919,
+        "n": 9,
+        "v": 91896,
+        "url": "https://www.instagram.com/p/DehLgeRyp1p/",
+        "date": "2026-10-15",
+        "last": "2026-12-10",
+        "name": "아이제이아 가르자",
+        "note": "현장 동행 · 도움을 주고받은 순간과 이후 변화까지 당사자 동의를 받아 후속편으로 연결."
+      },
+      {
+        "u": "weratedogs",
+        "f": 6338676,
+        "n": 11,
+        "v": 90188,
+        "url": "https://www.instagram.com/p/Df7qketm7Bp/",
+        "date": "2026-11-20",
+        "last": "2026-12-13",
+        "name": "위레이트독스",
+        "note": "반려견 프로필 · 이름과 개성으로 시작하고 보호자가 들려주는 사연으로 마무리."
+      },
+      {
+        "u": "thedodo",
+        "f": 12908086,
+        "n": 12,
+        "v": 31503,
+        "url": "https://www.instagram.com/p/Dg2l1s_zLoK/",
+        "date": "2026-12-13",
+        "last": "2026-12-13",
+        "name": "더 도도",
+        "note": "구조 일지 · 동물이 처음 발견된 날부터 새 환경에 적응하는 모습까지 시간순으로 정리."
+      },
+      {
+        "u": "majicallynews",
+        "f": 1078592,
+        "n": 10,
+        "v": 20926,
+        "url": "https://www.instagram.com/p/Dgu0OZLurwj/",
+        "date": "2026-12-09",
+        "last": "2026-12-09",
+        "name": "매지컬리 뉴스",
+        "note": "재회 순간 · 두 사람이 얼마나 오래 떨어져 있었는지 먼저 알리고 만나는 순간을 보여주기."
+      },
+      {
+        "u": "upworthy",
+        "f": 4845967,
+        "n": 12,
+        "v": 15266,
+        "url": "https://www.instagram.com/p/DgyWQ0-NSgX/",
+        "date": "2026-12-11",
+        "last": "2026-12-13",
+        "name": "업워디",
+        "note": "관점 전환 · 일상적인 사건을 소개한 다음 주변 사람의 행동이 왜 특별했는지 설명."
+      },
+      {
+        "u": "tanksgoodnews",
+        "f": 3008927,
+        "n": 9,
+        "v": 13195,
+        "url": "https://www.instagram.com/p/DgshRGxJ7E2/",
+        "date": "2026-12-09",
+        "last": "2026-12-13",
+        "name": "탱크스 굿 뉴스",
+        "note": "유쾌한 미담 · 짧은 제목으로 호기심을 끌고 당사자의 재치 있는 반응으로 끝내기."
+      },
+      {
+        "u": "goodnews_movement",
+        "f": 5502163,
+        "n": 11,
+        "v": 11028,
+        "url": "https://www.instagram.com/p/DgG0JDyxlDk/",
+        "date": "2026-11-24",
+        "last": "2026-12-13",
+        "name": "굿 뉴스 무브먼트",
+        "note": "제보 큐레이션 · 지역과 제보자를 밝히고 평범한 사람이 보여준 친절을 짧게 소개."
+      },
+      {
+        "u": "the_happy_broadcast",
+        "f": 805716,
+        "n": 12,
+        "v": 5722,
+        "url": "https://www.instagram.com/p/Dgh8bkjy-gJ/",
+        "date": "2026-12-04",
+        "last": "2026-12-10",
+        "name": "더 해피 브로드캐스트",
+        "note": "그림 뉴스 · 긍정적인 변화를 그림 한 컷으로 보여주고 출처와 수치를 캡션에 정리."
+      },
+      {
+        "u": "goodnewsdog",
+        "f": 2184920,
+        "n": 11,
+        "v": 3912,
+        "url": "https://www.instagram.com/p/DgXwgfjR_qk/",
+        "date": "2026-12-01",
+        "last": "2026-12-11",
+        "name": "굿 뉴스 독",
+        "note": "좋은 소식 모음 · 하루 동안 모은 작은 성취를 일정한 제목 형식으로 묶어 소개."
+      }
+    ],
+    [
+      {
+        "u": "creative_explained",
+        "f": 10176317,
+        "n": 11,
+        "v": 21559,
+        "url": "https://www.instagram.com/p/DfmTDwnuMh_/",
+        "date": "2026-11-11",
+        "last": "2026-12-12",
+        "name": "아르멘 아담잔",
+        "note": "재활용 실험 · 버리기 쉬운 재료부터 보여주고 어떻게 달라졌는지 과정별로 확인."
+      },
+      {
+        "u": "jessicamay_home",
+        "f": 1637651,
+        "n": 6,
+        "v": 6210,
+        "url": "https://www.instagram.com/p/DgLLfjFxuqp/",
+        "date": "2026-11-26",
+        "last": "2026-12-10",
+        "name": "제시카",
+        "note": "집안일 루틴 · 하루 중 시간을 정해 집을 정돈하는 과정을 짧은 일지로 기록."
+      },
+      {
+        "u": "feelgoodfoodie",
+        "f": 4787060,
+        "n": 9,
+        "v": 3926,
+        "url": "https://www.instagram.com/p/Dgq6Bf7R2Aw/",
+        "date": "2026-12-08",
+        "last": "2026-12-11",
+        "name": "필 굿 푸디",
+        "note": "간편 요리 · 완성 접시를 먼저 보여주고 재료와 분량을 저장용 카드로 제공."
+      },
+      {
+        "u": "5.min.crafts",
+        "f": 49406617,
+        "n": 11,
+        "v": 3696,
+        "url": "https://www.instagram.com/p/DeCHuA6DiUW/",
+        "date": "2026-10-03",
+        "last": "2026-12-13",
+        "name": "파이브 미닛 크래프츠",
+        "note": "손 시연 · 같은 구도에서 도구와 손만 보이게 찍어 작업 순서를 전달."
+      },
+      {
+        "u": "buzzfeedtasty",
+        "f": 42736089,
+        "n": 12,
+        "v": 3428,
+        "url": "https://www.instagram.com/p/Df0LpS2kU4n/",
+        "date": "2026-11-17",
+        "last": "2026-12-13",
+        "name": "테이스티",
+        "note": "위에서 찍는 레시피 · 조리대 전체를 고정해 재료를 넣는 순서를 한눈에 전달."
+      },
+      {
+        "u": "gocleanco",
+        "f": 2596619,
+        "n": 12,
+        "v": 2305,
+        "url": "https://www.instagram.com/p/DgZ7kV2lLHc/",
+        "date": "2026-12-01",
+        "last": "2026-12-12",
+        "name": "고클린코",
+        "note": "공간별 청소표 · 한 공간을 구역으로 나누고 완료한 곳을 순서대로 체크."
+      },
+      {
+        "u": "cleanthatup",
+        "f": 1519094,
+        "n": 10,
+        "v": 2190,
+        "url": "https://www.instagram.com/p/Dga1U35v3ZR/",
+        "date": "2026-12-02",
+        "last": "2026-12-11",
+        "name": "브랜던 플레셱",
+        "note": "도구 비교 · 같은 종류의 얼룩에 서로 다른 청소 도구를 사용한 결과를 나란히 배치."
+      },
+      {
+        "u": "soyummy",
+        "f": 9287560,
+        "n": 12,
+        "v": 2032,
+        "url": "https://www.instagram.com/p/DgdCrczhK0n/",
+        "date": "2026-12-03",
+        "last": "2026-12-13",
+        "name": "소 야미",
+        "note": "장식 아이디어 · 같은 디저트를 여러 가지 모양으로 꾸미는 방법을 한 편으로 묶기."
+      },
+      {
+        "u": "blossom",
+        "f": 6530767,
+        "n": 12,
+        "v": 428,
+        "url": "https://www.instagram.com/p/DgikSZssPA4/",
+        "date": "2026-12-05",
+        "last": "2026-12-13",
+        "name": "블로섬",
+        "note": "소품 변신 · 평범한 생활용품을 다른 용도로 바꾸는 과정을 전후 사진으로 정리."
+      },
+      {
+        "u": "thekitchn",
+        "f": 1819137,
+        "n": 12,
+        "v": 404,
+        "url": "https://www.instagram.com/p/DgkjmYphpZH/",
+        "date": "2026-12-06",
+        "last": "2026-12-13",
+        "name": "더 키친",
+        "note": "주방 실험 · 조리법을 하나씩 바꾸고 식감과 준비 시간을 표로 비교."
+      }
+    ],
+    [
+      {
+        "u": "jayshetty",
+        "f": 18936812,
+        "n": 12,
+        "v": 71028,
+        "url": "https://www.instagram.com/p/DgfO2EMucsw/",
+        "date": "2026-12-03",
+        "last": "2026-12-13",
+        "name": "제이 셰티",
+        "note": "대화 속 한 문장 · 게스트의 핵심 발언을 먼저 들려준 뒤 그 답을 이끌어 낸 질문을 소개."
+      },
+      {
+        "u": "thegoodquote",
+        "f": 22408280,
+        "n": 11,
+        "v": 22818,
+        "url": "https://www.instagram.com/p/De0wagEDHtn/",
+        "date": "2026-10-23",
+        "last": "2026-12-07",
+        "name": "더 굿 쿼트",
+        "note": "인용문 아카이브 · 배경과 글꼴을 통일하고 저자와 작품명을 함께 기록."
+      },
+      {
+        "u": "melrobbins",
+        "f": 13313218,
+        "n": 11,
+        "v": 18550,
+        "url": "https://www.instagram.com/p/DdXSe-2D9l5/",
+        "date": "2026-09-17",
+        "last": "2026-12-13",
+        "name": "멜 로빈스",
+        "note": "행동 제안 · 흔히 미루는 일 한 가지를 정해 바로 시도할 수 있는 작은 단계로 나누기."
+      },
+      {
+        "u": "garyvee",
+        "f": 12503852,
+        "n": 10,
+        "v": 11684,
+        "url": "https://www.instagram.com/p/Df-KaQfg2U6/",
+        "date": "2026-11-21",
+        "last": "2026-12-13",
+        "name": "게리 바이너척",
+        "note": "현장 문답 · 청중의 질문을 그대로 살린 뒤 답변의 핵심 단어를 자막으로 강조."
+      },
+      {
+        "u": "mindsetofgreatness",
+        "f": 2317907,
+        "n": 12,
+        "v": 10318,
+        "url": "https://www.instagram.com/p/DgbShADMKk6/",
+        "date": "2026-12-02",
+        "last": "2026-12-13",
+        "name": "마인드셋 오브 그레이트니스",
+        "note": "상황별 문구 · 독자가 겪는 감정에 따라 읽을 글을 분류하고 묶음으로 발행."
+      },
+      {
+        "u": "simonsinek",
+        "f": 5247202,
+        "n": 9,
+        "v": 7415,
+        "url": "https://www.instagram.com/p/DgiV2XEo8Qe/",
+        "date": "2026-12-05",
+        "last": "2026-12-13",
+        "name": "사이먼 시넥",
+        "note": "리더십 사례 · 추상적인 원칙을 회의나 팀 대화에서 일어나는 일로 풀어 설명."
+      },
+      {
+        "u": "lewishowes",
+        "f": 5257941,
+        "n": 7,
+        "v": 7117,
+        "url": "https://www.instagram.com/p/DgxpbInvfQ_/",
+        "date": "2026-12-11",
+        "last": "2026-12-13",
+        "name": "루이스 하우스",
+        "note": "실패 회고 · 인터뷰에서 실패 경험과 그 뒤 바꾼 습관을 한 쌍으로 묶기."
+      },
+      {
+        "u": "tonyrobbins",
+        "f": 8514244,
+        "n": 12,
+        "v": 6566,
+        "url": "https://www.instagram.com/p/DgnztL2hywp/",
+        "date": "2026-12-07",
+        "last": "2026-12-12",
+        "name": "토니 로빈스",
+        "note": "강연 발췌 · 청중을 향한 질문과 잠시 생각할 시간을 남겨 참여를 유도."
+      },
+      {
+        "u": "powerofpositivity",
+        "f": 9715446,
+        "n": 10,
+        "v": 3744,
+        "url": "https://www.instagram.com/p/DeAbOHcmHhE/",
+        "date": "2026-10-03",
+        "last": "2026-12-13",
+        "name": "파워 오브 포지티비티",
+        "note": "하루 한 장 · 정해진 시간대마다 읽기 좋은 짧은 격려와 풍경을 조합."
+      },
+      {
+        "u": "goal.cast",
+        "f": 2299033,
+        "n": 10,
+        "v": 2716,
+        "url": "https://www.instagram.com/p/DgtwDOeFuBC/",
+        "date": "2026-12-09",
+        "last": "2026-12-12",
+        "name": "골캐스트",
+        "note": "전환점 이야기 · 인물이 중요한 선택을 하기 전과 후를 비교하고 배운 점으로 마무리."
+      }
+    ]
+  ]
+}
