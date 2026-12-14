@@ -76,15 +76,20 @@ jobs:
           cat SHA256SUMS.txt
           ls -la
 
-      - name: 초안 릴리스에 올리기
+      - name: 릴리스 올리고 공개
         shell: bash
         run: |
           set -euo pipefail
+          # 파일을 모두 올린 초안을 먼저 만들고, 다 올라간 뒤에 공개한다(받는 중에 파일이 빠진 릴리스가 보이지 않게).
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/* --clobber
-            gh release edit "v$VER" --draft --notes-file 배포/RELEASE_NOTES.md
+            gh release edit "v$VER" --notes-file 배포/RELEASE_NOTES.md
           else
             gh release create "v$VER" out/* --draft --target "$GITHUB_SHA" \
               --title "인스타 오토 스튜디오 v$VER" --notes-file 배포/RELEASE_NOTES.md
           fi
+          for f in out/*; do
+            gh release view "v$VER" --json assets --jq '.assets[].name' | grep -qx "$(basename "$f")" || { echo "누락: $f"; exit 1; }
+          done
+          gh release edit "v$VER" --draft=false --latest
           gh release view "v$VER" --json url,isDraft,assets --jq '{url, isDraft, assets: [.assets[].name]}'
