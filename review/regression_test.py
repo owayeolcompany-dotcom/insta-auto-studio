@@ -421,9 +421,93 @@ def test_real_video(tmp: Path) -> None:
         check(False, "위로 릴스 영상 컷 내보내기", str(exc)[:200])
 
 
+def test_official_channels(tmp: Path) -> None:
+    """소재 속 연예인의 공식 채널 자동 찾기: 인증(✓) 채널만, 한 번 찾으면 저장, 유튜브 채널 안 검색 + 공식 틱톡."""
+    import json as _json, types, app_paths
+    from core import broadcast_frames as bf, carousel_policy as cp, format_engine as e
+
+    asked = []
+    def fake_ask(work, stage, payload, images=None):
+        asked.append(stage)
+        return {"people": [{"name": "BESTie", "youtube": ["@bestie_official", "@fan_reupload", "https://www.youtube.com/@agency"], "tiktok": ["@bestie"]}]}
+
+    def fake_run(args, timeout=None, **k):
+        url = args[-1]
+        out = ""
+        if url.endswith("/videos"):
+            out = {"https://www.youtube.com/@bestie_official/videos": "True\t@BESTie_Official\tBESTie\t1200000",
+                   "https://www.youtube.com/@agency/videos": "True\t@agency\tAgency\t3000000",
+                   "https://www.youtube.com/@fan_reupload/videos": "False\t@fan_reupload\t팬채널\t900"}.get(url, "")
+        elif "/search?" in url:
+            out = "offcl000001\nofficl00002\n" if "@bestie_official" in url else ""
+        elif "--skip-download" in args:
+            out = {"https://www.youtube.com/watch?v=fanvideo001": "@fan_reupload",
+                   "https://www.youtube.com/watch?v=agencyvid01": "@agency"}.get(url, "@other")
+        elif "-o" in args:
+            Path(args[args.index("-o") + 1]).write_bytes(b"video")
+        return types.SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    def fake_tikhub(dest, name, path, params, token):
+        if path.endswith("fetch_user_profile"):
+            return {"code": 200, "data": {"userInfo": {"user": {"uniqueId": "bestie", "verified": True, "secUid": "SEC", "nickname": "BESTie"}}}}
+        return {"code": 200, "data": {"itemList": [{"id": "111", "desc": "BESTie 첫 무대 비하인드"}, {"id": "222", "desc": "일상"}]}}
+
+    class Resp:
+        def __init__(self, raw): self.raw = raw
+        def read(self): return self.raw
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    search_doc = {"code": 200, "data": [{"videoId": "fanvideo001"}, {"videoId": "agencyvid01"}, {"videoId": "offcl000001"}]}
+    saved = (e.ask, bf.run_hidden, bf._tikhub, bf.shutil.which, cp.profile, app_paths.CONFIG_DIR, bf.urllib.request.urlopen, os.environ.get("TIKHUB_API_KEY"))
+    try:
+        e.ask, bf.run_hidden, bf._tikhub = fake_ask, fake_run, fake_tikhub
+        bf.shutil.which = lambda name: "/usr/bin/" + name
+        cp.profile = lambda: {"broadcast": True}
+        app_paths.CONFIG_DIR = tmp / "cfg"
+        bf.urllib.request.urlopen = lambda req, timeout=0: Resp(_json.dumps(search_doc).encode())
+        os.environ["TIKHUB_API_KEY"] = "test"
+
+        d1 = tmp / "a"; d1.mkdir()
+        got = bf.official(d1, "BESTie 첫 무대 직캠 반응")
+        check(set(got["youtube"]) == {"@bestie_official", "@agency"} and set(got["tiktok"]) == {"@bestie"},
+              "소재 속 연예인의 공식 채널만 남김 (인증 ✓ 유튜브·공식 틱톡, 팬 재업로드 채널 제외)", str(sorted(got["youtube"])))
+        log = _json.loads((d1 / "공식채널.json").read_text("utf8"))
+        check("@fan_reupload" in log["rejected"]["BESTie"], "제외한 채널을 기록에 남김")
+        d2 = tmp / "b"; d2.mkdir()
+        before = len(asked)
+        again = bf.official(d2, "bestie 컴백 무대")
+        check(len(asked) == before and set(again["youtube"]) == set(got["youtube"]), "한 번 찾은 연예인은 저장해 두고 다시 묻지 않음")
+
+        d3 = tmp / "c"; d3.mkdir()
+        items = list(bf._videos(d3, "BESTie 첫 무대 shorts", limit=6))
+        chans = [c for _, _, _, c in items]
+        urls = [u for _, _, u, _ in items]
+        check(chans[:2] == ["@bestie_official", "@bestie_official"] and "@agency" in chans and "@fan_reupload" not in chans,
+              "공식 채널 안 검색 영상 먼저, 전체 검색에서는 공식·허락 채널 영상만", ",".join(chans))
+        check(urls.count("https://www.youtube.com/watch?v=offcl000001") == 1, "같은 영상을 두 번 받지 않음")
+        check("https://www.tiktok.com/@bestie/video/111" in urls and "tiktok:@bestie" in chans, "공식 틱톡 계정에서 소재에 맞는 영상도 가져옴")
+
+        cp.profile = lambda: {"broadcast": True, "auto_official": False}
+        check(bf.official(d3, "BESTie 첫 무대") == dict(youtube={}, tiktok={}, people=[]), "자동 찾기를 끄면 등록 채널만 사용")
+        cp.profile = saved[4]
+        app_paths.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        cp.set_profile("", broadcast=True, channels=["@x"], auto_official=False)
+        check(cp.profile().get("auto_official") is False and cp.profile().get("channels") == ["@x"], "설정 저장: 자동 찾기 끔·등록 채널 유지")
+        cp.set_profile("", broadcast=True)
+        check(cp.profile().get("auto_official") is False, "다른 설정 저장 시 자동 찾기 선택 유지")
+    finally:
+        e.ask, bf.run_hidden, bf._tikhub, bf.shutil.which, cp.profile, app_paths.CONFIG_DIR, bf.urllib.request.urlopen, tk = saved
+        if tk is None:
+            os.environ.pop("TIKHUB_API_KEY", None)
+        else:
+            os.environ["TIKHUB_API_KEY"] = tk
+
+
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
-             test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video]
+             test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
+             test_official_channels]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

@@ -139,6 +139,8 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
                 try:
                     from core.broadcast_frames import collect_clips
                     collect_clips(work,rows,head,4.0)
+                    used=[dict(cut=k+1,channel=r.get('clip_channel',''),url=r.get('clip_url',''),start=r.get('clip_start'),seconds=4.0) for k,r in enumerate(rows) if r.get('clip')]
+                    if used:e.dump(work/'방송영상_출처.json',used)
                 except Exception as exc:
                     e.dump(work/'방송영상_건너뜀.json',dict(reason=str(exc)))
         if i==1:

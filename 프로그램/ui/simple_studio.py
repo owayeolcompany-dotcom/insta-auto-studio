@@ -305,7 +305,9 @@ class SimpleStudio(QWidget):
         keep.setChecked(bool(profile().get("design")));v.addWidget(keep)
         broadcast=QCheckBox("방송 장면 사용 · 캐러셀은 방송 사진, 릴스는 방송 영상 구간 · TikHub 잔액 및 yt-dlp 필요")
         broadcast.setChecked(bool(profile().get("broadcast")));v.addWidget(broadcast)
-        v.addWidget(label("허락받은 채널 · 사용 권한을 받은 유튜브 채널의 @아이디를 쉼표로 적으세요. 비우면 기본 뉴스 채널만 씁니다."))
+        auto=QCheckBox("소재에 나온 연예인의 공식 채널 자동 찾기 · 본인·소속사·출연 방송사의 공식 인증(✓) 유튜브와 공식 틱톡")
+        auto.setChecked(bool(profile().get("auto_official",True)));v.addWidget(auto)
+        v.addWidget(label("허락받은 채널 (추가로 쓸 채널이 있을 때만) · 유튜브 채널의 @아이디를 쉼표로 적으세요."))
         channels=QLineEdit(", ".join(profile().get("channels",[])))
         channels.setPlaceholderText("예시 · @소속사채널, @음악방송채널")
         v.addWidget(channels)
@@ -313,7 +315,7 @@ class SimpleStudio(QWidget):
         if dlg.exec():
             p=self.plan(1) if self.current() and keep.isChecked() else None
             set_profile(topic.text(),(p.template or p.key) if p else "",p.medium if p else "",broadcast.isChecked(),
-                        [c.strip() for c in channels.text().replace("，",",").split(",") if c.strip()])
+                        [c.strip() for c in channels.text().replace("，",",").split(",") if c.strip()],auto.isChecked())
             self.prepared={k:r for k,r in self.prepared.items() if k.fmt!=1}
             self.populate()
 

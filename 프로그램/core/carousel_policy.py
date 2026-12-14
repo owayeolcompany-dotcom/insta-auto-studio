@@ -12,13 +12,14 @@ def profile():
     p=app_paths.CONFIG_DIR/'carousel_profile.json'
     return json.loads(p.read_text('utf8')) if p.exists() else {}
 
-def set_profile(topic,design='',media='',broadcast=False,channels=None):
+def set_profile(topic,design='',media='',broadcast=False,channels=None,auto_official=None):
     p=app_paths.CONFIG_DIR/'carousel_profile.json'
     p.parent.mkdir(parents=True,exist_ok=True)
     tmp=p.with_suffix('.tmp')
     chans=[c for c in (channels if channels is not None else profile().get('channels',[])) if str(c).strip()]
     data=dict(topic=topic.strip(),design=design,media=media,broadcast=broadcast) if topic.strip() else dict(broadcast=broadcast)
     if chans:data['channels']=chans
+    data['auto_official']=bool(profile().get('auto_official',True) if auto_official is None else auto_official)
     tmp.write_text(json.dumps(data,ensure_ascii=False),'utf8')
     tmp.replace(p)
 
