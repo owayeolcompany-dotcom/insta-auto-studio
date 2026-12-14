@@ -1050,11 +1050,13 @@ class SettingsTab(QWidget):
         self._run_connector_test("gemini", self.btn_gemini_test, self.lbl_gemini_status, _do)
 
     def on_test_image(self) -> None:
-        cfg = self.collect_connectors_config()
-        prov = cfg["roles"]["image_engine"]
+        # 이 칸의 [연결 테스트]는 바로 위 무료 사진 키(Pixabay·Pexels·Unsplash)를 검사한다.
+        stock = self.collect_connectors_config().get("stock_images", {})
+        keys = {k: str(stock.get(f"{k}_key") or "") for k in ("pixabay", "pexels", "unsplash")}
 
         def _do() -> tuple[bool, str, str]:
-            ok, msg = test_image_generator_connection(prov, cfg=cfg)
+            from core.image_pipeline import test_free_photo_keys
+            ok, msg = test_free_photo_keys(keys)
             return ok, "", msg
 
         self._run_connector_test("image", self.btn_image_test, self.lbl_image_status, _do)

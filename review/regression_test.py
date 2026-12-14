@@ -580,6 +580,28 @@ def test_policy_photo_fallback(tmp: Path) -> None:
     src = (APP / "ui" / "tab_settings.py").read_text("utf8")
     check("ed_tikhub_key" in src and "user.tikhub.io" in src, "설정 화면 외부 도구 탭에 TikHub 키 칸과 받는 곳 링크")
 
+    # 설정 화면 [연결 테스트]가 무료 사진 키를 검사
+    from core import image_pipeline as ip2
+    old_get = ip2._get_json
+    try:
+        def fake_get(url, headers=None, timeout=10):
+            if "pixabay" in url:
+                if "key=good" in url:
+                    return {"totalHits": 500, "hits": []}
+                raise RuntimeError("HTTP Error 400: Bad Request")
+            return {"total_results": 3}
+        ip2._get_json = fake_get
+        ok, msg = ip2.test_free_photo_keys({"pixabay": "good"})
+        check(ok and msg == "Pixabay 연결됨", "연결 테스트: 올바른 Pixabay 키는 연결됨", msg)
+        ok, msg = ip2.test_free_photo_keys({"pixabay": "bad", "pexels": "p"})
+        check(not ok and "Pixabay 키 오류" in msg and "Pexels 연결됨" in msg, "연결 테스트: 잘못된 키는 사이트별로 알려 줌", msg)
+        ok, msg = ip2.test_free_photo_keys({"pixabay": "", "pexels": "여기에_입력"})
+        check(ok and "Openverse" in msg, "연결 테스트: 키가 없으면 Openverse만 쓴다고 안내", msg)
+    finally:
+        ip2._get_json = old_get
+    src = (APP / "ui" / "tab_settings.py").read_text("utf8")
+    check("test_free_photo_keys" in src, "이미지 탭 [연결 테스트]가 OpenAI가 아니라 무료 사진 키를 검사")
+
     # 진행 시간 표시
     from ui.step_progress_bar import StepProgressCard, format_elapsed
     card = StepProgressCard(["소재", "사진", "제작", "완성"])

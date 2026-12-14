@@ -380,6 +380,39 @@ def search_pixabay(q: str, key: str, limit: int = 8, timeout: int = 10) -> list[
     return [Cand("Pixabay", h.get("largeImageURL") or h.get("webformatURL"), h.get("tags") or "") for h in d.get("hits", []) if h.get("largeImageURL") or h.get("webformatURL")]
 
 
+def test_free_photo_keys(keys: dict[str, str], timeout: int = 10) -> tuple[bool, str]:
+    """설정 화면 [연결 테스트]: 넣은 무료 사진 키가 실제로 검색되는지 사이트마다 확인한다."""
+    q = "office worker"
+    checks = [
+        ("Pixabay", keys.get("pixabay", ""), lambda k: ("https://pixabay.com/api/?" + urllib.parse.urlencode({"key": k, "q": q, "image_type": "photo", "per_page": 3}), None, "totalHits")),
+        ("Pexels", keys.get("pexels", ""), lambda k: ("https://api.pexels.com/v1/search?" + urllib.parse.urlencode({"query": q, "per_page": 3}), {"Authorization": k}, "total_results")),
+        ("Unsplash", keys.get("unsplash", ""), lambda k: ("https://api.unsplash.com/search/photos?" + urllib.parse.urlencode({"query": q, "per_page": 3, "client_id": k}), None, "total")),
+    ]
+    parts: list[str] = []
+    good = 0
+    for name, key, build in checks:
+        key = (key or "").strip()
+        if not key or "여기에" in key:
+            continue
+        url, headers, field = build(key)
+        try:
+            d = _get_json(url, headers, timeout)
+            if isinstance(d, dict) and field in d:
+                parts.append(f"{name} 연결됨")
+                good += 1
+            else:
+                parts.append(f"{name} 응답 확인 필요")
+        except Exception as exc:
+            msg = str(exc)
+            if any(c in msg for c in ("400", "401", "403")):
+                parts.append(f"{name} 키 오류 (키를 다시 복사해 넣으세요)")
+            else:
+                parts.append(f"{name} 접속 실패 ({msg[:40]})")
+    if not parts:
+        return True, "무료 사진 키 없음 · Openverse 무료 사진만 사용 (키를 넣으면 더 많이 찾습니다)"
+    return good == len(parts), " · ".join(parts)
+
+
 _OPENVERSE_FAILS: list[float] = []
 _OPENVERSE_CACHE: dict[str, list[Cand]] = {}
 _OPENVERSE_SEM = threading.Semaphore(3)
