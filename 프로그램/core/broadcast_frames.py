@@ -26,6 +26,26 @@ def allowed():
 CACHE_DAYS=30
 WORD_SKIP=('shorts','short','live','vlog','뉴스')
 
+def tikhub_token():
+    """TikHub 키: 설정 화면(외부 도구)에 넣은 키, 없으면 TIKHUB_API_KEY 환경 변수."""
+    try:
+        from core.settings_manager import load_app_settings
+        key=str(load_app_settings().get('tools',{}).get('tikhub_key') or '').strip()
+    except Exception:
+        key=''
+    if key and '여기에' not in key:return key
+    return os.getenv('TIKHUB_API_KEY') or ''
+
+def ytdlp_exe():
+    """yt-dlp: 설정 화면의 경로 → 설치 폴더·PATH 자동 탐지(설정 화면 '연결됨'과 같은 방식) → PATH."""
+    try:
+        from core.settings_manager import load_app_settings,find_tool_executable
+        got=find_tool_executable('yt-dlp',str(load_app_settings().get('tools',{}).get('ytdlp_path') or ''))
+        if got:return str(got)
+    except Exception:
+        pass
+    return shutil.which('yt-dlp')
+
 def _auto_on():
     from core.carousel_policy import profile
     return profile().get('auto_official',True)
@@ -93,7 +113,7 @@ def official(dest,title):
     out=dict(youtube={},tiktok={},people=[])
     if not _auto_on():return out
     import time
-    exe=shutil.which('yt-dlp');token=os.getenv('TIKHUB_API_KEY')
+    exe=ytdlp_exe();token=tikhub_token()
     cache=_load_cache();now=time.time()
     flat=_key(title)
     fresh={k:v for k,v in cache.items() if now-v.get('checked',0)<CACHE_DAYS*86400}
@@ -167,8 +187,8 @@ def _tiktok_posts(dest,handle,info,words,token,n=2):
 
 def _videos(dest,title,limit=6):
     """제목으로 검색해 허락된 채널(등록 채널 + 소재 속 연예인의 공식 채널)의 영상만 내려받는다. (번호, 영상 경로, 주소, 채널)을 돌려준다."""
-    token=os.getenv('TIKHUB_API_KEY')
-    exe=shutil.which('yt-dlp')
+    token=tikhub_token()
+    exe=ytdlp_exe()
     if not exe or not token:raise ValueError("방송 장면 수집에 TikHub 연결과 yt-dlp가 필요합니다. 계정 기준 설정에서 방송 검색을 끌 수 있습니다.")
     handles=allowed()
     custom=handles!=HANDLES

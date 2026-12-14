@@ -32,6 +32,7 @@ def default_app_settings() -> dict[str, Any]:
             "adb_path": "",
             "ffmpeg_path": "",
             "ytdlp_path": "",
+            "tikhub_key": "",
         },
         "custom_connections": [dict(row) for row in DEFAULT_CUSTOM_CONNECTIONS],
         "topic": {
@@ -76,7 +77,7 @@ def load_app_settings() -> dict[str, Any]:
 
     tools_raw = raw.get("tools")
     if isinstance(tools_raw, dict):
-        for key in ("adb_path", "ffmpeg_path", "ytdlp_path"):
+        for key in ("adb_path", "ffmpeg_path", "ytdlp_path", "tikhub_key"):
             base["tools"][key] = str(tools_raw.get(key) or "").strip()
 
     custom_raw = raw.get("custom_connections")
@@ -147,7 +148,7 @@ def save_app_settings(data: dict[str, Any]) -> dict[str, Any]:
     if isinstance(data, dict):
         tools_in = data.get("tools") or {}
         if isinstance(tools_in, dict):
-            for key in ("adb_path", "ffmpeg_path", "ytdlp_path"):
+            for key in ("adb_path", "ffmpeg_path", "ytdlp_path", "tikhub_key"):
                 merged["tools"][key] = str(tools_in.get(key) or "").strip()
 
         custom_in = data.get("custom_connections")

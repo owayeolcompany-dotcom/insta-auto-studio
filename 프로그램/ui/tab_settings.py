@@ -600,6 +600,17 @@ class SettingsTab(QWidget):
         self.ed_ytdlp_path, self.lbl_ytdlp_status = self._add_tool_row(
             form, "yt-dlp", "yt-dlp (유튜브 소스):", "비워 두면 PC에서 자동 탐지"
         )
+        tik_row, self.ed_tikhub_key, _ = self._make_password_row(
+            "TikHub API 키 — 방송 장면·연예인 공식 채널 영상 검색용 (유료 잔액 필요)"
+        )
+        form.addRow("TikHub (영상 검색):", tik_row)
+        tik_help = QLabel("키 받는 곳: <a href='https://user.tikhub.io/'>user.tikhub.io</a> — 가입 · 잔액 충전 후 API Keys 메뉴에서 키 생성 → 위 칸에 붙여 넣고 [모든 설정 저장]. "
+                          "비워 두면 PC의 TIKHUB_API_KEY 환경 변수를 씁니다.")
+        tik_help.setTextFormat(Qt.TextFormat.RichText)
+        tik_help.setOpenExternalLinks(True)
+        tik_help.setWordWrap(True)
+        tik_help.setStyleSheet("color: #64748B; font-size: 12px;")
+        form.addRow("", tik_help)
         lay.addLayout(form)
 
         sub_title = QLabel("사용자 정의 외부 프로그램 / 웹 도구 바로 열기 목록:")
@@ -792,6 +803,7 @@ class SettingsTab(QWidget):
         self.ed_adb_path.setText(tools.get("adb_path", ""))
         self.ed_ffmpeg_path.setText(tools.get("ffmpeg_path", ""))
         self.ed_ytdlp_path.setText(tools.get("ytdlp_path", ""))
+        self.ed_tikhub_key.setText(tools.get("tikhub_key", ""))
         self._populate_custom_table(app_cfg.get("custom_connections", []))
 
         topic = app_cfg.get("topic", {})
@@ -882,6 +894,7 @@ class SettingsTab(QWidget):
                 "adb_path": self.ed_adb_path.text().strip(),
                 "ffmpeg_path": self.ed_ffmpeg_path.text().strip(),
                 "ytdlp_path": self.ed_ytdlp_path.text().strip(),
+                "tikhub_key": self.ed_tikhub_key.text().strip(),
             },
             "custom_connections": custom_rows,
             "topic": {

@@ -564,6 +564,22 @@ def test_policy_photo_fallback(tmp: Path) -> None:
     check(all(u in src for u in ("https://pixabay.com/api/docs/", "https://www.pexels.com/api/", "https://unsplash.com/developers")) and "setOpenExternalLinks(True)" in src,
           "설정 화면 하단에 무료 키 받는 곳 링크")
 
+    # TikHub 키를 설정 화면에서 넣기
+    import app_paths
+    from core import broadcast_frames as bf, settings_manager as sm
+    old_cfg, old_env = app_paths.APP_SETTINGS_JSON, os.environ.pop("TIKHUB_API_KEY", None)
+    try:
+        app_paths.APP_SETTINGS_JSON = tmp / "app_settings.json"
+        check(bf.tikhub_token() == "", "TikHub 키가 없으면 빈 값")
+        sm.save_app_settings({"tools": {"tikhub_key": "abc123"}})
+        check(bf.tikhub_token() == "abc123" and sm.load_app_settings()["tools"]["tikhub_key"] == "abc123", "설정 화면에 넣은 TikHub 키를 방송·공식 채널 검색에 사용")
+    finally:
+        app_paths.APP_SETTINGS_JSON = old_cfg
+        if old_env is not None:
+            os.environ["TIKHUB_API_KEY"] = old_env
+    src = (APP / "ui" / "tab_settings.py").read_text("utf8")
+    check("ed_tikhub_key" in src and "user.tikhub.io" in src, "설정 화면 외부 도구 탭에 TikHub 키 칸과 받는 곳 링크")
+
     # 진행 시간 표시
     from ui.step_progress_bar import StepProgressCard, format_elapsed
     card = StepProgressCard(["소재", "사진", "제작", "완성"])
