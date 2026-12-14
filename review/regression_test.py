@@ -558,6 +558,10 @@ def test_policy_photo_fallback(tmp: Path) -> None:
         sv.keys, ip.search_openverse, mf._download_and_validate_image, e.ask, e.check_photo = saved2[:5]
         card_check.quality = saved_q
 
+    # 설정 화면에 Pixabay 키 칸이 보이는지 (3.0.6부터 숨겨져 있던 문제)
+    src = (APP / "ui" / "tab_settings.py").read_text("utf8")
+    check("setRowVisible(7,False)" not in src and "Pixabay 무료 키" in src, "설정 화면에 Pixabay 무료 키 칸 표시")
+
     # 진행 시간 표시
     from ui.step_progress_bar import StepProgressCard, format_elapsed
     card = StepProgressCard(["소재", "사진", "제작", "완성"])

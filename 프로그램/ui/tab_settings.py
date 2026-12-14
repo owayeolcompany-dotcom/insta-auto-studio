@@ -541,7 +541,6 @@ class SettingsTab(QWidget):
 
         lay.addWidget(box_img)
         form.setRowVisible(0,False)
-        form.setRowVisible(7,False)
         lbl_img_note.setText("Codex는 새 이미지 제작과 사진 검색을 지원합니다. Claude는 실제 사진을 검색하고 검수합니다.")
 
         self.adv_local_img_section = CollapsibleSection(
