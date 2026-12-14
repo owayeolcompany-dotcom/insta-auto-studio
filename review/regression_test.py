@@ -322,6 +322,23 @@ def test_layout() -> None:
         if w.stack.currentWidget() is not w._page_map[key]:
             moved.append(key)
     check(not moved and len(w._nav_buttons) == 10, "메뉴 10개 모두 해당 화면으로 이동", ",".join(moved))
+    # 소재 골라 만들기: 만들기를 누르면 진행 중 표시(움직이는 막대 + 진행 시간)
+    import time as _t, types
+    from ui.simple_studio import SimpleStudio
+    studios = w.findChildren(SimpleStudio)
+    if studios:
+        s = studios[0]
+        fake = types.SimpleNamespace(message="AI 초안 작성", plan=types.SimpleNamespace(text="실업급여 계산 기준일"), started=_t.monotonic() - 65)
+        s.jobs[s.active] = fake
+        s.tick()
+        shown = s.state.text()
+        check("진행 중" in shown and "⏱ 1분 05초" in shown and "AI 초안 작성" in shown and not s.busy.isHidden() and s.clock is not None,
+              "만들기 진행 중 표시: 움직이는 막대 · 진행 시간 · 현재 단계", shown[:60])
+        s.jobs.clear()
+        s.tick()
+        check(s.busy.isHidden() and not s.clock.isActive(), "작업이 끝나면 진행 막대 숨김")
+    else:
+        check(False, "소재 골라 만들기 화면 찾기")
     texts = [b.text() for b in w.home_page.findChildren(type(w.btn_four))]
     check(any("오늘의 소재로" in t for t in texts) and any("완성 폴더" in t for t in texts) and any("자동 업로드" in t for t in texts),
           "홈 화면에 1 만들기 · 2 확인하기 · 3 올리기 단계 버튼")

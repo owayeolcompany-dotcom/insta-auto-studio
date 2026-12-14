@@ -2,11 +2,12 @@
 from core import studio_ai as ai_session
 from pathlib import Path
 from dataclasses import dataclass
-from PySide6.QtCore import Qt, QUrl, Slot
+import time
+from PySide6.QtCore import Qt, QUrl, Slot, QTimer
 from PySide6.QtGui import QDesktopServices,QPixmap
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,
     QLineEdit,QComboBox,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,
-    QDialog,QCheckBox,QSpinBox,QMessageBox,QApplication)
+    QDialog,QCheckBox,QSpinBox,QMessageBox,QApplication,QProgressBar)
 from core import format_routes as routes,benchmark,channel_style as cs,four_pack as engine
 from core import format_engine as e
 from ui.tab_formats import Job
@@ -121,6 +122,12 @@ class SimpleStudio(QWidget):
         self.statusline.addWidget(self.state,1)
         self.open=button(self.statusline,"결과 보기",self.result)
         self.open.hide()
+        # 진행 중 표시: 움직이는 막대 + 1초마다 바뀌는 진행 시간. 멈춘 것과 진행 중을 구분할 수 있게 한다.
+        self.busy=QProgressBar();self.busy.setRange(0,0);self.busy.setFixedHeight(6);self.busy.setTextVisible(False)
+        self.busy.setStyleSheet("QProgressBar{background:#e2e8f0;border:none;border-radius:3px} QProgressBar::chunk{background:#4b43d7;border-radius:3px}")
+        self.busy.hide();layout.addWidget(self.busy)
+        self.spin=0
+        self.clock=QTimer(self);self.clock.setInterval(1000);self.clock.timeout.connect(self.tick)
         layout.addWidget(label(ai_session.LABEL+" 단독 · 추천 분류, 대본, 검수에 선택한 구독을 사용합니다. "+("소재에 맞는 실제 사진을 찾아 씁니다." if ai_session.PHOTOS else "소재에 맞는 실제 사진을 먼저 찾고, 없을 때만 실사 이미지를 만듭니다.")+" 자동 게시하지 않습니다.","font-size:11px;color:#616c86"))
         self.list.currentCellChanged.connect(self.select)
         self.filter.currentIndexChanged.connect(self.populate)
@@ -371,12 +378,25 @@ class SimpleStudio(QWidget):
         job=Job(lambda report:produce(plan,preview,prior,report),self)
         job.simple=True;job.plan=plan;job.preview=preview
         job.message="준비 중"
+        job.started=time.monotonic()
         job.progress.connect(self.progress)
         job.finished.connect(self.finished)
         self.jobs[i]=job
         self.history.pop(i,None)
+        if not self.clock.isActive():self.clock.start()
         self.select();self.update_status()
         self.page.channels.submit_cover(job)
+
+    def tick(self):
+        if not self.jobs:
+            self.clock.stop();self.busy.hide();return
+        self.spin+=1
+        self.update_status()
+
+    @staticmethod
+    def elapsed(job):
+        from ui.step_progress_bar import format_elapsed
+        return format_elapsed(time.monotonic()-getattr(job,'started',time.monotonic()))
 
     @Slot(str)
     def progress(self,text):
@@ -396,6 +416,7 @@ class SimpleStudio(QWidget):
             state='미리보기 완료';result=p
         else:
             state='완료';result=job.result
+        state+=' · 걸린 시간 '+self.elapsed(job)
         self.history[i]=(state,p.text.splitlines()[0],result,job.error)
         self.select();self.update_status()
         win=self.window()
@@ -434,25 +455,28 @@ class SimpleStudio(QWidget):
             msg=PURPOSE[k]
             if k in self.jobs:
                 msg=self.jobs[k].message
-                if len(msg)>20:msg=msg[:19]+'…'
+                if len(msg)>13:msg=msg[:12]+'…'
+                msg+=' · '+self.elapsed(self.jobs[k])
             elif k in self.history:
-                msg=self.history[k][0]
+                msg=self.history[k][0].split(' · ')[0]
                 if msg!='확인 필요':msg='[완료] 미리보기' if msg=='미리보기 완료' else '[완료] 결과 보기'
             b.setText(f"{NAMES[k]}  {self.counts[k]}개\n{msg}")
         self.open.hide()
+        self.busy.setVisible(bool(self.jobs))
         if i in self.jobs:
             job=self.jobs[i]
-            self.state.setText(f"{job.message}   ·   {job.plan.text.splitlines()[0][:60]}")
+            mark="⏳ 대기 중" if job.message.startswith("대기") else "⏳ 진행 중"+"."*(self.spin%3+1)
+            self.state.setText(f"{mark}   ⏱ {self.elapsed(job)}   ·   {job.message}   ·   {job.plan.text.splitlines()[0][:50]}")
         elif i in self.history:
             state,title,result,error=self.history[i]
             self.state.setText(f"{state}   ·   {title[:60]}"+('   '+error[:60] if error else ''))
             self.open.setText("상세 이유" if error else "미리보기 열기" if isinstance(result,Plan) else "전체 카드 보기" if i==1 else "결과 폴더")
             self.open.show()
         elif self.jobs:
-            self.state.setText("다른 형식에서 제작 중   ·   "+"   /   ".join(NAMES[k]+' '+job.message[:18] for k,job in self.jobs.items()))
+            self.state.setText("⏳ 다른 형식에서 제작 중   ·   "+"   /   ".join(NAMES[k]+' '+job.message[:18]+' ⏱ '+self.elapsed(job) for k,job in self.jobs.items()))
         else:self.state.setText("바로 만들거나 첫 장을 먼저 확인하세요. 같은 소재와 설정이면 첫 장을 재사용합니다.")
         if self.jobs or self.history:
-            done=sum(v[0]!='확인 필요' for v in self.history.values())
+            done=sum(not v[0].startswith('확인 필요') for v in self.history.values())
             bits=[]
             queued=sum(job.message.startswith("대기") for job in self.jobs.values())
             if len(self.jobs)>queued:bits.append(f"작업 중 {len(self.jobs)-queued}")
