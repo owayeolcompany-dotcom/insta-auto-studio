@@ -541,7 +541,20 @@ class SettingsTab(QWidget):
 
         lay.addWidget(box_img)
         form.setRowVisible(0,False)
-        lbl_img_note.setText("Codex는 새 이미지 제작과 사진 검색을 지원합니다. Claude는 실제 사진을 검색하고 검수합니다.")
+        lbl_img_note.setTextFormat(Qt.TextFormat.RichText)
+        lbl_img_note.setOpenExternalLinks(True)
+        lbl_img_note.setText(
+            "Codex는 새 이미지 제작과 사진 검색을 지원합니다. Claude는 실제 사진을 검색하고 검수합니다.<br>"
+            "키가 없어도 무료 사진(Openverse)을 찾지만, 키를 넣으면 더 많은 실사 사진·릴스 영상을 찾습니다.<br><br>"
+            "<b>무료 키 받는 곳</b> (가입 · 로그인 후 아래 페이지에서 키 복사 → 위 칸에 붙여 넣고 [모든 설정 저장])<br>"
+            "• Pixabay: <a href='https://pixabay.com/api/docs/'>pixabay.com/api/docs</a> "
+            "— 로그인 후 페이지 중간 'Search Images' 표의 <b>key</b> 줄에 내 키가 보입니다. (사진 + 릴스 영상)<br>"
+            "• Pexels: <a href='https://www.pexels.com/api/'>pexels.com/api</a> "
+            "— [Get Started] → 사용 목적 입력 → 내 API 키 표시. (사진 + 릴스 영상)<br>"
+            "• Unsplash: <a href='https://unsplash.com/developers'>unsplash.com/developers</a> "
+            "— [Your apps] → [New Application] → Access Key 복사. (사진만)<br>"
+            "구글 로그인이 하얀 화면에서 멈추면 시크릿 창(Ctrl+Shift+N)에서 하거나 이메일로 가입하세요."
+        )
 
         self.adv_local_img_section = CollapsibleSection(
             "고급: 로컬 이미지 서버 직접 연결 (ComfyUI · WebUI, 필요할 때만)", expanded=False
