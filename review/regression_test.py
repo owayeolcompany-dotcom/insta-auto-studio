@@ -619,6 +619,37 @@ def test_policy_photo_fallback(tmp: Path) -> None:
     src = (APP / "ui" / "tab_settings.py").read_text("utf8")
     check("test_free_photo_keys" in src, "이미지 탭 [연결 테스트]가 OpenAI가 아니라 무료 사진 키를 검사")
 
+    # 정보형 문장(제도·날짜)은 주제에 맞는 실제 현장 사진이면 통과 · 첫 검색어가 빗나가면 다른 검색어로 재시도
+    from core import format_engine as fe
+    seen_tasks = []
+    old = (fe.ask, sv.keys, ip.search_pixabay, ip.search_openverse, mf._download_and_validate_image, card_check.quality)
+    try:
+        def ask2(work, stage, payload, images=None):
+            seen_tasks.append((stage, payload.get("task", "")))
+            if stage == "video_query":
+                return {"query": "job center counter" if len([s for s, _ in seen_tasks if s == "video_query"]) == 1 else "documents calculator", "generic_ok": True}
+            ok = len([s for s, _ in seen_tasks if s == "alignment"]) >= 5
+            return {"inspected": True, "match": ok, "reason": "주제 현장 일치" if ok else "다른 주제"}
+        fe.ask = ask2
+        sv.keys = lambda: {"pixabay": "k"}
+        ip.search_pixabay = lambda q, key, limit=8, timeout=10: [ip.Cand("Pixabay", f"https://pixabay.com/{q}/{n}.jpg", q) for n in range(4)]
+        ip.search_openverse = lambda q, limit=10, timeout=30: []
+        counter = [0]
+        def dl(url, p, hashes, timeout=12):
+            counter[0] += 1
+            Image.new("RGB", (1080, 1350), (counter[0] * 20 % 255, 100, 150)).save(p)
+            return True
+        mf._download_and_validate_image = dl
+        card_check.quality = lambda p: ""
+        got = sv.find_photo(tmp, "실업급여 계산 기준일은 퇴사일일까, 신청일일까?", topic="실업급여 계산 기준일")
+        queries = [s for s, _ in seen_tasks if s == "video_query"]
+        align = [t for s, t in seen_tasks if s == "alignment"]
+        check(bool(got) and len(queries) == 2 and "Pixabay" in got[2], "첫 검색어 사진이 모두 빗나가면 다른 검색어로 다시 찾음", f"검색 {len(queries)}회")
+        check(all("사진으로 직접 찍을 수 없는 문장" in t for t in align), "무료 실사 사진 검수: 제도·날짜 문장은 주제 현장 사진이면 통과")
+        check("사진으로 직접 찍을 수 없는 문장이면" in [t for s, t in seen_tasks if s == "video_query"][0], "검색어 만들기: 제도·날짜 문장도 주제 현장으로 검색")
+    finally:
+        fe.ask, sv.keys, ip.search_pixabay, ip.search_openverse, mf._download_and_validate_image, card_check.quality = old
+
     # 진행 시간 표시
     from ui.step_progress_bar import StepProgressCard, format_elapsed
     card = StepProgressCard(["소재", "사진", "제작", "완성"])

@@ -64,7 +64,7 @@ def write(work,i,source,ref,n):
 class VisualMismatch(ValueError):
     """Only a completed negative visual judgment can trigger another generation."""
 
-def check_photo(work,i,text,path,ref='',evidence='',cast='',scope=None,scene=''):
+def check_photo(work,i,text,path,ref='',evidence='',cast='',scope=None,scene='',stock=False):
     before=digest(path)
     refs=plush.refs(cast)
     if cast and ref:raise ValueError('캐릭터 장면에는 실존 인물을 함께 지정할 수 없습니다.')
@@ -78,6 +78,13 @@ def check_photo(work,i,text,path,ref='',evidence='',cast='',scope=None,scene='')
         compare+=(' 이 파일은 맞는 실제 사진이 없어 앱이 실사 사진처럼 새로 만든 이미지이며 scene은 의도한 장면이다. '
                   '실제로 찍을 수 있는 사람·장소·사물·현장(예: 고용센터 창구, 서류를 보는 손, 일하는 사람)이 scene과 일치하고 문장 내용과 어긋나지 않을 때 match=true. '
                   '제도 이름 같은 표기나 사진 설명이 없다는 이유만으로 불합격하지 않는다. 아이콘·도식·그래픽·일러스트처럼 보이면 불합격. 문장과 다른 주제, 엉뚱한 사물, 흐림, 잘림, 의도하지 않은 글자는 불합격.')
+    if stock and not ref and not scope:
+        # 무료 사진 사이트(Pixabay·Pexels·Openverse)의 실제 사진. 제도·날짜·금액처럼 사진으로 직접 찍을 수 없는 문장이 많아
+        # 문장을 그대로 증명하라고 하면 언제나 불합격한다. 이 장의 주제와 맞는 실제 현장이면 통과시킨다.
+        compare+=(' 이 파일은 무료 사진 사이트의 실제 사진이며, 정보형 문장에 어울리는 배경 사진으로 쓴다. '
+                  '제도·날짜·금액·조건처럼 사진으로 직접 찍을 수 없는 문장이면, 그 주제와 맞는 실제 현장(예: 고용센터 창구, 서류와 계산기, 달력, 상담하는 사람, 일하는 사람, 가게)이 보이면 match=true. '
+                  '문장 속 제도 이름·숫자·날짜가 사진에 보이지 않는다는 이유로 불합격하지 않는다. '
+                  '문장과 다른 주제(예: 노동·돈 이야기에 동물·풍경·음식), 특정 인물이 필요한 문장, 흐림, 큰 워터마크·로고, 일러스트·아이콘·그래픽이면 불합격.')
     if scope and scope.get("kind") in ("record","portrait"):
         compare+=" 원문 주인공·행사와 이 장의 행동을 사진 자체와 사진별 설명으로 확인. 자막 글자나 기사 제목으로 증명하지 말 것. 외모 추측 금지. 일반 손·무대·타인·동명이인·다른 일정은 거절. 문서형은 해당 행사·공지·예매 화면 자체에 이름과 관련 정보가 보여야 한다. 근거 충분할 때만 context_supported=true."
     result=ask(work,'alignment',dict(scope=scope,scene=scene,task='파일을 직접 열어 본 경우에만 inspected=true. 열지 못하면 inspected=false, match=null. 파일을 열었으나 대상이나 글자가 보이지 않으면 inspected=true, match=false. 사진의 주체·행동·대상·장소를 확정 문장과 대조한다. 사진을 직접 확인한 뒤 분위기만 유사하면 불합격. 인물은 외모로 추측하지 않고 첨부된 사진 설명까지 대조한다. 동명이인이나 불분명한 대상은 보류한다. 대본 수정 없이 JSON으로만 반환.'+compare,text=text,format=FORMATS[i]['name'],person=ref,evidence=evidence,schema={'inspected':False,'match':False,'context_supported':False,'reason':'판정 근거'}),[path,*refs])

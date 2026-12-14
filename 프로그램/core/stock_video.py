@@ -36,9 +36,10 @@ def make_query(work: Path, text: str, scene: str = "", topic: str = "", feedback
     from core import format_engine as e
 
     got = e.ask(work, "video_query", dict(
-        task=("릴스 한 컷의 문장을 실제 촬영 영상으로 보여 주기 위한 무료 영상 사이트 검색어를 만든다. "
+        task=("카드·릴스 한 장의 문장에 어울리는 실제 사진·영상을 무료 사이트에서 찾기 위한 검색어를 만든다. "
               "실제로 찍을 수 있는 사람·장소·사물·행동을 2~4개의 영어 단어로 쓴다(예: job center counter, tired office worker night). "
-              "특정 실존 인물·특정 행사·특정 서류나 화면이 있어야만 맞는 문장이면 generic_ok=false, query는 빈 문자열. "
+              "제도·날짜·금액·조건처럼 사진으로 직접 찍을 수 없는 문장이면, topic(소재)과 관련된 현장(예: job center counter, documents calculator, calendar planning, small shop owner)을 검색어로 쓰고 generic_ok=true. "
+              "특정 실존 인물이나 특정 공연·경기 장면이 꼭 보여야만 맞는 문장일 때만 generic_ok=false, query는 빈 문자열. "
               "이전 불합격 사유가 있으면 그것을 피하는 검색어로 바꾼다. JSON만 반환."),
         script=text, scene=scene, topic=topic, previous_rejection=feedback,
         schema={"query": "2-4 English words", "generic_ok": True},
@@ -173,28 +174,41 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
     work = Path(work)
     dest = work / ("stockphoto_" + uuid.uuid4().hex[:8])
     dest.mkdir(parents=True, exist_ok=True)
-    query = make_query(dest, text, scene, topic, feedback)
-    if not query:
-        return None
     k = keys()
-    cands = []
-    if k.get("pexels"):
-        cands += ip.search_pexels(query, k["pexels"], 8)
-    if k.get("pixabay"):
-        cands += ip.search_pixabay(query, k["pixabay"], 8)
-    if len(cands) < tries:
-        # 키 없이 쓸 수 있는 곳: Openverse 상업적 이용 가능 사진만(license_type=commercial)
-        cands += ip.search_openverse(query, 10)
     seen = set(exclude or ())
-    for n, c in enumerate(cands[:tries]):
-        p = dest / f"photo_{n + 1}.jpg"
-        try:
-            if not _download_and_validate_image(c.url, p, set(), timeout=12):
-                continue
-            if hashlib.sha256(p.read_bytes()).hexdigest()[:16] in seen or quality(p):
-                continue
-            source = f"{c.source} · {c.url}"
-            return str(p), e.check_photo(dest, 0, text, p, "", source), source
-        except Exception as exc:
-            logging.info("무료 사진 후보 불합격: %s", exc)
+    log = []
+    n = 0
+    # 검색어 하나가 빗나가면 불합격 이유를 반영해 한 번 더 다른 검색어로 찾는다.
+    for attempt in range(2):
+        query = make_query(dest, text, scene, topic, feedback)
+        log.append(dict(attempt=attempt + 1, query=query))
+        if not query:
+            break
+        cands = []
+        if k.get("pixabay"):
+            cands += ip.search_pixabay(query, k["pixabay"], 8)
+        if k.get("pexels"):
+            cands += ip.search_pexels(query, k["pexels"], 8)
+        if len(cands) < tries:
+            # 키 없이 쓸 수 있는 곳: Openverse 상업적 이용 가능 사진만(license_type=commercial)
+            cands += ip.search_openverse(query, 10)
+        log[-1]["found"] = len(cands)
+        for c in cands[:tries]:
+            n += 1
+            p = dest / f"photo_{n}.jpg"
+            try:
+                if not _download_and_validate_image(c.url, p, set(), timeout=12):
+                    continue
+                if hashlib.sha256(p.read_bytes()).hexdigest()[:16] in seen or quality(p):
+                    continue
+                source = f"{c.source} · {c.url}"
+                reason = e.check_photo(dest, 0, text, p, "", source, stock=True)
+                log[-1]["used"] = source
+                e.dump(dest / "무료사진검색.json", log)
+                return str(p), reason, source
+            except Exception as exc:
+                feedback = str(exc)[:200]
+                log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=feedback))
+                logging.info("무료 사진 후보 불합격: %s", exc)
+    e.dump(dest / "무료사진검색.json", log)
     return None
