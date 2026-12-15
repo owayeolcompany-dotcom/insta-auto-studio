@@ -204,7 +204,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
             event.ignore()
             return
         simple = getattr(self.tab_content, "simple", None)
-        if simple is not None and simple.kalcopy.busy():
+        if simple is not None and simple.busy_design():
             self.statusBar().showMessage("칼카피 채널 분석이 끝나면 창을 닫아 주세요.")
             event.ignore()
             return
@@ -494,7 +494,7 @@ def main() -> int:
         if any(k in win._page_map for k in ("reels", "formats")):
             return 7
         simple = getattr(win.tab_content, "simple", None)
-        if simple is None or len(simple.favorites.buttons) != 4 or "kalcopy" in win._page_map:
+        if simple is None or len(simple.saved_buttons) != 3 or simple.steps.count() != 4 or "kalcopy" in win._page_map:
             return 8
         # Startup checks run in QThreads, so normal event processing must continue until close.
         win.show()

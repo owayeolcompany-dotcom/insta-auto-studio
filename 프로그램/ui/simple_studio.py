@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QUrl, Slot, QTimer
 from PySide6.QtGui import QDesktopServices,QPixmap
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,
     QLineEdit,QComboBox,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,
-    QDialog,QCheckBox,QSpinBox,QMessageBox,QApplication,QProgressBar)
+    QDialog,QCheckBox,QSpinBox,QMessageBox,QApplication,QProgressBar,QFileDialog)
 from core import format_routes as routes,benchmark,channel_style as cs,four_pack as engine
 from core import format_engine as e
 from ui.tab_formats import Job
@@ -82,22 +82,23 @@ class SimpleStudio(QWidget):
         self.jobs={};self.history={};self.prepared={};self.selected={};self.settings={}
         self.active=1;self.rows=[]
         layout=QVBoxLayout(self);layout.setContentsMargins(12,8,12,8);layout.setSpacing(9)
+        from PySide6.QtWidgets import QStackedWidget,QPlainTextEdit,QMenu,QFrame,QGridLayout
+        self.custom=None;self.design_job=None
+        BIG="QPushButton{background:#5046df;color:white;border:0;border-radius:12px;padding:16px 26px;font-weight:bold;font-size:20px} QPushButton:hover{background:#3932b8} QPushButton:disabled{background:#a2acc9}"
+        CARD="QPushButton{background:white;border:2px solid #c9cdf5;border-radius:16px;padding:18px;font-size:19px;font-weight:bold;color:#1d2a4d;text-align:center} QPushButton:hover{border:3px solid #5046df;background:#f4f3ff}"
+        BOX="QFrame#Card{background:white;border:2px solid #c9cdf5;border-radius:16px} QFrame#Card QLabel{background:transparent}"
+        def title(v,text):
+            x=label(text,"font-size:27px;font-weight:bold;color:#141c3d");v.addWidget(x);return x
+        # 맨 위: 지금 몇 단계인지(글자로만) + 더보기
         top=line(layout)
-        top.addWidget(label("어떤 캐러셀을 만들까요?","font-size:25px;font-weight:bold;color:#192448"),1)
-        button(top,"분야별 분석",lambda:benchmark.show(self))
-        button(top,"중단 카드 이어서",self.resume_cards)
-        self.more=button(top,"기존 카드 편집기",lambda:None)
-        from PySide6.QtWidgets import QStackedWidget,QPlainTextEdit
-        from ui.kalcopy_channels import FavoriteBar,KalcopyBox
-        self.custom=None
-        # 단계 표시: 누르면 그 단계로 이동. 소재를 고르거나 디자인을 고르면 다음 단계로 자동으로 넘어간다.
-        STEP=("QPushButton{border:1px solid #d1d9ee;border-radius:22px;font-size:18px;font-weight:bold;background:white;color:#3d4a6e;padding:10px 22px}"
-              "QPushButton:checked{background:#4b43d7;color:white;border:1px solid #413ace} QPushButton:hover:!checked{background:#eeedff}")
-        bar=line(layout);self.step_buttons=[]
-        for k,name in enumerate(["① 소재·대본","② 디자인 (칼카피)","③ 제작","④ 완성"]):
-            b=button(bar,name,lambda _=False,k=k:self.goto(k));b.setCheckable(True);b.setStyleSheet(STEP);self.step_buttons.append(b)
-            if k<3:bar.addWidget(label("›","color:#5a6688;font-size:24px"))
-        bar.addStretch()
+        self.crumb=QLabel();self.crumb.setTextFormat(Qt.TextFormat.RichText);top.addWidget(self.crumb,1)
+        self.more=QPushButton("기존 카드 편집기");self.more.hide();top.addWidget(self.more)
+        extra=QPushButton("더보기 ▾");extra.setStyleSheet("QPushButton{font-size:16px;padding:8px 16px}")
+        menu=QMenu(extra)
+        menu.addAction("분야별 분석",lambda:benchmark.show(self))
+        menu.addAction("중단된 카드 이어서 만들기",self.resume_cards)
+        menu.addAction("기존 카드 편집기",lambda:self.more.click())
+        extra.setMenu(menu);top.addWidget(extra)
         # 캐러셀 전문 버전: 형식 버튼은 상태 계산용으로만 두고 화면에는 보이지 않는다.
         hidden=QWidget();hidden.hide();tabs=QHBoxLayout(hidden);self.tabs=[]
         for i,name in enumerate(NAMES):
@@ -105,98 +106,131 @@ class SimpleStudio(QWidget):
             if i!=1:b.hide()
         layout.addWidget(hidden)
         self.steps=QStackedWidget();layout.addWidget(self.steps,1)
-        # 40~60대 사용자 기준: 기본 글씨 16px, 진한 글자색, 넉넉한 버튼
-        self.setStyleSheet("QLabel{font-size:16px;color:#1d2a4d} QPushButton{font-size:16px;padding:9px 16px;min-height:22px}"
-                                 " QLineEdit,QComboBox,QPlainTextEdit{font-size:16px;padding:6px;color:#111a38} QCheckBox{font-size:16px}")
+        # 40~60대 사용자 기준: 기본 글씨 16px 이상, 진한 글자색, 넉넉한 버튼
+        self.setStyleSheet("QLabel{font-size:17px;color:#1d2a4d} QPushButton{font-size:17px;padding:10px 18px;min-height:24px}"
+                           " QLineEdit,QComboBox,QPlainTextEdit{font-size:18px;padding:8px;color:#111a38} QCheckBox{font-size:16px}")
         def page():
-            w=QWidget();v=QVBoxLayout(w);v.setContentsMargins(0,4,0,0);v.setSpacing(8);self.steps.addWidget(w);return v
-        # ① 소재·대본
+            w=QWidget();v=QVBoxLayout(w);v.setContentsMargins(0,6,0,0);v.setSpacing(12);self.steps.addWidget(w);return v
+        # ---------------- ① 무엇을 만들까요?
         v=page()
-        v.addWidget(label("추천 소재를 한 줄 누르면 다음 단계로 넘어갑니다. 직접 쓴 대본이 있으면 맨 아래에 붙여 넣으세요.","color:#26345a;font-size:16px"))
+        title(v,"무엇을 만들까요?")
+        v.addWidget(label("아래 목록에서 만들고 싶은 소재를 한 번 누르세요. 원하는 주제가 없으면 위 칸에 적고 [찾기]를 누르세요.","color:#33406a"))
         row=line(v)
-        self.filter=QComboBox();self.filter.addItems(["모든 분야","예정 정책","정보성","연예인","이슈성","내 계정 주제"])
-        row.addWidget(self.filter)
-        self.query=QLineEdit();self.query.setPlaceholderText("목록에서 찾기 · 새 소재는 검색 버튼을 누르세요")
-        self.query.setClearButtonEnabled(True);row.addWidget(self.query,1)
+        self.query=QLineEdit();self.query.setPlaceholderText("만들고 싶은 주제 (예: 실업급여, 에스파 신곡)")
+        self.query.setClearButtonEnabled(True);self.query.setMinimumHeight(48);row.addWidget(self.query,1)
         self.query.returnPressed.connect(self.search)
-        button(row,"검색",self.search)
-        self.reset=button(row,"추천으로",self.restore)
-        self.all=QCheckBox("전체 소재 보기");self.all.setChecked(True);row.addWidget(self.all)
-        button(row,"새 추천",self.refresh)
-        self.note=label("추천을 기다리고 있습니다.","color:#26345a;font-size:16px")
+        b=button(row,"찾기",self.search);b.setStyleSheet(PRIMARY)
+        self.reset=button(row,"오늘의 추천",self.restore)
+        self.filter=QComboBox();self.filter.addItems(["모든 분야","예정 정책","정보성","연예인","이슈성","내 계정 주제"]);row.addWidget(self.filter)
+        self.all=QCheckBox("전체 소재 보기");self.all.setChecked(True);self.all.hide()
+        self.note=label("추천을 기다리고 있습니다.","color:#33406a;font-size:16px")
         v.addWidget(self.note)
         self.list=QTableWidget(0,3)
-        self.list.setHorizontalHeaderLabels(["추천 소재","추천 이유","이미지"])
+        self.list.setHorizontalHeaderLabels(["소재","추천 이유",""])
         self.list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.list.verticalHeader().hide();self.list.setWordWrap(False)
-        self.list.verticalHeader().setDefaultSectionSize(50)
+        self.list.verticalHeader().setDefaultSectionSize(56)
         self.list.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
-        self.list.setColumnWidth(1,300);self.list.setColumnWidth(2,90)
-        self.list.setMinimumHeight(200)
-        self.list.setStyleSheet("QTableWidget{background:white;border:1px solid #c5cee6;border-radius:8px;font-size:17px;color:#111a38} QHeaderView::section{font-size:16px;font-weight:bold;padding:6px} QTableWidget::item{padding:8px} QTableWidget::item:selected{background:#e6e7ff;color:#2e279f;font-weight:bold}")
+        self.list.setColumnWidth(1,260);self.list.setColumnHidden(2,True)
+        self.list.setMinimumHeight(220)
+        self.list.setStyleSheet("QTableWidget{background:white;border:1px solid #c5cee6;border-radius:10px;font-size:19px;color:#111a38} QHeaderView::section{font-size:16px;font-weight:bold;padding:6px} QTableWidget::item{padding:8px} QTableWidget::item:hover{background:#f1f0ff} QTableWidget::item:selected{background:#e6e7ff;color:#2e279f;font-weight:bold}")
         v.addWidget(self.list,1)
         self.list.cellClicked.connect(lambda *_:self.pick_topic())
-        v.addWidget(label("또는 대본·기사 본문 직접 넣기 · 첫 줄은 제목, 그 아래는 본문 (원문 근거가 있어야 검수를 통과합니다)","font-size:17px;font-weight:bold;color:#3a32c4"))
         own=line(v)
-        self.script=QPlainTextEdit();self.script.setFixedHeight(90)
-        self.script.setPlaceholderText("예) 주휴수당, 아르바이트도 받을 수 있을까?\n근로기준법 제55조는 …")
-        own.addWidget(self.script,1)
-        self.script_go=button(own,"이 대본으로 다음 →",self.use_script);self.script_go.setStyleSheet(PRIMARY)
-        # ② 디자인 (칼카피)
+        self.own=QPushButton("✍  내가 쓴 글(대본·기사)로 만들기");self.own.setCheckable(True);own.addWidget(self.own);own.addStretch()
+        self.own_box=QWidget();ob=QHBoxLayout(self.own_box);ob.setContentsMargins(0,0,0,0)
+        self.script=QPlainTextEdit();self.script.setFixedHeight(110)
+        self.script.setPlaceholderText("첫 줄: 제목\n둘째 줄부터: 대본이나 기사 본문을 붙여 넣으세요")
+        ob.addWidget(self.script,1)
+        self.script_go=QPushButton("이 글로 만들기 →");self.script_go.setStyleSheet(BIG);self.script_go.clicked.connect(lambda:self.use_script());ob.addWidget(self.script_go)
+        self.own_box.hide();v.addWidget(self.own_box)
+        self.own.toggled.connect(self.own_box.setVisible)
+        # ---------------- ② 어떤 모양으로 만들까요?
         v=page()
-        v.addWidget(label("어떤 디자인으로 만들까요? 저장한 즐겨찾기나 기본 디자인을 누르면 바로 제작 단계로 넘어갑니다. "
-                          "새 채널은 아래에 링크나 캡처를 넣고 [가져와서 분석]을 누르세요.","color:#26345a;font-size:16px"))
-        self.favorites=FavoriteBar();v.addWidget(self.favorites)
-        self.kalcopy=KalcopyBox(self.favorites,big=True);v.addWidget(self.kalcopy)
+        self.design_topic=label("","color:#4b43d7;font-size:17px;font-weight:bold");v.addWidget(self.design_topic)
+        title(v,"어떤 모양으로 만들까요?")
+        v.addWidget(label("아래 셋 중 하나만 누르세요. 누르면 바로 만들기 화면으로 넘어갑니다.","color:#33406a"))
+        grid=QGridLayout();grid.setSpacing(14);v.addLayout(grid)
+        # 카드 1: 자동
+        self.auto_card=QPushButton("✨\n\n자동으로 골라 주세요\n\n이 소재에 어울리는 모양을\n프로그램이 골라 줍니다")
+        from PySide6.QtWidgets import QSizePolicy
+        self.auto_card.setStyleSheet(CARD);self.auto_card.setMinimumHeight(250);self.auto_card.clicked.connect(self.choose_auto)
+        self.auto_card.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
+        grid.addWidget(self.auto_card,0,0)
+        # 카드 2: 링크
+        c=QFrame();c.setObjectName("Card");c.setStyleSheet(BOX);c.setMinimumHeight(250);cv=QVBoxLayout(c);cv.setContentsMargins(18,16,18,16);cv.setSpacing(10)
+        cv.addWidget(label("🔗  따라 하고 싶은 채널이 있어요","font-size:19px;font-weight:bold;color:#1d2a4d"))
+        self.link=QLineEdit();self.link.setPlaceholderText("인스타 게시물 링크 붙여 넣기");self.link.setMinimumHeight(48)
+        self.link.returnPressed.connect(self.analyze_link);cv.addWidget(self.link)
+        self.link_go=QPushButton("이 채널처럼 만들기 →");self.link_go.setStyleSheet(BIG);self.link_go.clicked.connect(self.analyze_link);cv.addWidget(self.link_go)
+        self.caps=QPushButton("링크가 안 되면: 캡처 사진 넣기");self.caps.clicked.connect(self.analyze_captures);cv.addWidget(self.caps)
+        self.link_state=label("","color:#33406a;font-size:16px");cv.addWidget(self.link_state);cv.addStretch()
+        grid.addWidget(c,0,1)
+        # 카드 3: 저장한 디자인
+        c=QFrame();c.setObjectName("Card");c.setStyleSheet(BOX);c.setMinimumHeight(250);cv=QVBoxLayout(c);cv.setContentsMargins(18,16,18,16);cv.setSpacing(10)
+        cv.addWidget(label("⭐  전에 저장한 모양","font-size:19px;font-weight:bold;color:#1d2a4d"))
+        self.saved_buttons=[]
+        from core import kalcopy_channels as kc
+        for slot in kc.SLOTS:
+            b=QPushButton();b.setStyleSheet("QPushButton{font-size:18px;padding:12px;text-align:left} QPushButton:hover{background:#f1f0ff}")
+            b.clicked.connect(lambda _=False,sl=slot:self.choose_saved(sl));cv.addWidget(b);self.saved_buttons.append(b)
+        self.saved_none=label("아직 없어요.\n링크로 만들면 여기에 저장되어\n다음부터 한 번에 고를 수 있어요.","color:#5a6688;font-size:16px");cv.addWidget(self.saved_none)
+        cv.addStretch()
+        grid.addWidget(c,0,2)
+        for k in range(3):grid.setColumnStretch(k,1)
+        acc=line(v)
+        acc.addWidget(label("카드 왼쪽 위에 들어갈 내 계정 이름","font-weight:bold"))
+        self.account=QLineEdit();self.account.setPlaceholderText("예: money_note_kr (링크 말고 이름만)");self.account.setMinimumHeight(44)
+        self.account.editingFinished.connect(self.save_account);acc.addWidget(self.account,1)
         v.addStretch()
         nav=line(v);button(nav,"← 소재 다시 고르기",lambda:self.goto(0));nav.addStretch()
-        b=button(nav,"이 디자인으로 다음 →",lambda:self.goto(2));b.setStyleSheet(PRIMARY)
-        self.favorites.picked.connect(self.design_picked)
-        self.kalcopy.changed.connect(lambda:self.select())
-        # ③ 제작
+        # ---------------- ③ 만들기
         v=page()
-        self.head=label("","font-size:21px;font-weight:bold;color:#171f45")
+        title(v,"이대로 만들까요?")
+        self.head=label("","font-size:22px;font-weight:bold;color:#2e279f")
         v.addWidget(self.head)
-        self.detail=label("","color:#26345a;font-size:16px")
+        self.detail=label("","color:#26345a;font-size:18px")
         v.addWidget(self.detail)
-        actions=line(v)
-        self.pin=button(actions,"계정 기준 설정",self.set_profile)
-        self.edit=button(actions,"설정 바꾸기",self.customize)
-        self.multi=button(actions,"여러 형식 선택",self.multiple)
-        self.multi.hide()
-        actions.addStretch()
-        self.preview=button(actions,"첫 장 미리보기",lambda:self.start(self.active,True))
-        self.create=button(actions,"만들기",lambda:self.start(self.active,False))
-        self.create.setStyleSheet(PRIMARY)
+        self.create=QPushButton("캐러셀 만들기 시작");self.create.setStyleSheet(BIG.replace("font-size:20px","font-size:24px"));self.create.setMinimumHeight(80)
+        self.create.clicked.connect(lambda:self.start(self.active,False));v.addWidget(self.create)
         self.statusline=line(v)
-        self.state=label("","background:#e8edff;color:#263982;border-radius:7px;padding:9px")
+        self.state=label("","background:#e8edff;color:#1d2a6b;border-radius:10px;padding:14px;font-size:18px")
         self.statusline.addWidget(self.state,1)
         self.open=button(self.statusline,"결과 보기",self.result)
         self.open.hide()
         # 진행 중 표시: 움직이는 막대 + 1초마다 바뀌는 진행 시간. 멈춘 것과 진행 중을 구분할 수 있게 한다.
-        self.busy=QProgressBar();self.busy.setRange(0,0);self.busy.setFixedHeight(6);self.busy.setTextVisible(False)
-        self.busy.setStyleSheet("QProgressBar{background:#e2e8f0;border:none;border-radius:3px} QProgressBar::chunk{background:#4b43d7;border-radius:3px}")
+        self.busy=QProgressBar();self.busy.setRange(0,0);self.busy.setFixedHeight(10);self.busy.setTextVisible(False)
+        self.busy.setStyleSheet("QProgressBar{background:#e2e8f0;border:none;border-radius:5px} QProgressBar::chunk{background:#4b43d7;border-radius:5px}")
         self.busy.hide();v.addWidget(self.busy)
         v.addStretch()
-        nav=line(v);button(nav,"← 디자인 바꾸기",lambda:self.goto(1));nav.addStretch()
-        # ④ 완성
+        # 자주 안 쓰는 설정은 접어 둔다
+        self.adv=QPushButton("세부 설정 ▾");self.adv.setCheckable(True)
+        adv=QWidget();actions=QHBoxLayout(adv);actions.setContentsMargins(0,0,0,0)
+        self.preview=button(actions,"첫 장만 먼저 보기",lambda:self.start(self.active,True))
+        self.edit=button(actions,"장 수·사진 바꾸기",self.customize)
+        self.pin=button(actions,"계정 주제 정하기",self.set_profile)
+        self.multi=button(actions,"여러 형식 선택",self.multiple);self.multi.hide()
+        actions.addStretch();adv.hide();self.adv.toggled.connect(adv.setVisible)
+        nav=line(v);button(nav,"← 모양 다시 고르기",lambda:self.goto(1));nav.addStretch();nav.addWidget(self.adv)
+        v.addWidget(adv)
+        # ---------------- ④ 완성
         v=page()
-        self.done_title=label("","font-size:21px;font-weight:bold;color:#171f45")
+        self.done_title=label("","font-size:24px;font-weight:bold;color:#171f45")
         v.addWidget(self.done_title)
         self.sheet=QLabel("완성되면 전체 카드가 여기에 나옵니다.");self.sheet.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.sheet.setMinimumHeight(260);self.sheet.setStyleSheet("background:#f1f4fb;border-radius:10px;color:#26345a;font-size:17px")
         v.addWidget(self.sheet,1)
         acts=line(v)
-        button(acts,"전체 카드 크게 보기",self.result)
-        button(acts,"카드 수정 (편집기)",lambda:self.more.click())
+        button(acts,"카드 크게 보기",self.result)
+        button(acts,"글·사진 고치기",lambda:self.more.click())
         button(acts,"완성 폴더 열기",self.open_folder)
         acts.addStretch()
-        b=button(acts,"새 캐러셀 만들기 →",lambda:self.goto(0));b.setStyleSheet(PRIMARY)
+        b=button(acts,"새로 만들기 →",lambda:self.goto(0));b.setStyleSheet(BIG)
         self.spin=0
         self.clock=QTimer(self);self.clock.setInterval(1000);self.clock.timeout.connect(self.tick)
-        layout.addWidget(label(ai_session.MODE+" · "+("추천·대본·검수는 Claude, 맞는 실제 사진이 없을 때만 Codex가 사진을 새로 만듭니다." if ai_session.HYBRID else "추천 분류, 대본, 검수에 선택한 구독을 사용합니다. "+("소재에 맞는 실제 사진을 찾아 씁니다." if not ai_session.CAN_DRAW else "소재에 맞는 실제 사진을 먼저 찾고, 없을 때만 실사 이미지를 만듭니다."))+" 자동 게시하지 않습니다.","font-size:14px;color:#3d4a6e"))
+        layout.addWidget(label("제작 방식: "+ai_session.MODE+"  (바꾸려면 왼쪽 [연결 · 설정])","font-size:14px;color:#3d4a6e"))
         self.list.currentCellChanged.connect(self.select)
         self.filter.currentIndexChanged.connect(self.populate)
         self.query.textChanged.connect(self.populate)
@@ -208,7 +242,8 @@ class SimpleStudio(QWidget):
 
     def showEvent(self,event):
         super().showEvent(event)
-        self.favorites.refresh();self.kalcopy.refresh()
+        if self.steps.currentIndex()==1:self.refresh_designs()
+        if not self.crumb.text():self.goto(self.steps.currentIndex())
         self.classify()
 
     def resume_cards(self):
@@ -239,7 +274,7 @@ class SimpleStudio(QWidget):
             return
         self.incoming=incoming
         if not self.items or not incoming:self.items=incoming
-        self.reset.setVisible(self.panel._is_search_mode)
+        self.reset.setVisible(True)
         self.problem=''
         self.pending=tuple(t.title for t in incoming)
         if not incoming:self.routes={}
@@ -321,7 +356,7 @@ class SimpleStudio(QWidget):
         note=f"{NAMES[self.active]} 추천 {self.counts[self.active]}개 · 원하는 소재를 한 줄 선택하세요."
         if self.classifier:note=ai_session.LABEL+"에서 새 소재 분류 중 · 현재 목록은 계속 사용할 수 있어요."
         elif self.problem:note=self.problem[:95]+" · 전체 소재에서 직접 선택하세요."
-        elif not self.rows:note="맞는 추천이 없습니다. 전체 소재 보기 또는 새 추천을 눌러 주세요."
+        elif not self.rows:note="목록이 비어 있어요. [오늘의 추천]을 누르거나, 주제를 적고 [찾기]를 눌러 주세요."
         else:note=f"{NAMES[self.active]} 추천 {len(preferred)}개 먼저 표시 · 다른 후보 {len(additional)}개 · 전체 {len(pool)}개"
         self.note.setText(note)
         self.select(auto=True);self.update_status()
@@ -341,6 +376,8 @@ class SimpleStudio(QWidget):
         if pinned.get("design"):design=pinned["design"]
         if pinned.get("media"):media=pinned["media"]
         if ai_session.PHOTOS:media="실사"
+        from core import kalcopy_channels as _kc
+        if design=='auto' and i==1 and _kc.current():design=_kc.current()  # ②에서 고른 저장 모양
         key=cs.choose('auto' ,t.title,i) if design=='auto' else (design if design in cs.REFS else '')
         from core import kalcopy_channels
         if i==1 and kalcopy_channels.is_slot(design) and (t.title,i) not in self.settings:
@@ -353,8 +390,11 @@ class SimpleStudio(QWidget):
             k=0;self.note.setText("먼저 소재를 한 줄 고르거나 대본을 넣어 주세요.")
         if k==3 and not self.done_path():k=2
         self.steps.setCurrentIndex(k)
-        for n,b in enumerate(self.step_buttons):b.setChecked(n==k)
-        if k==1:self.favorites.refresh();self.kalcopy.refresh()
+        names=["① 소재 고르기","② 모양 고르기","③ 만들기","④ 완성"]
+        self.crumb.setText("  →  ".join(f"<b style='color:#4b43d7;font-size:18px'>{n}</b>" if j==k else f"<span style='color:#8a93b0;font-size:16px'>{n}</span>" for j,n in enumerate(names)))
+        if k==1:
+            self.refresh_designs()
+            t=self.current();self.design_topic.setText("소재: "+t.title if t else "")
         if k==2:self.select()
         if k==3:self.show_done()
 
@@ -378,9 +418,98 @@ class SimpleStudio(QWidget):
         self.custom=Custom(lines[0][:90],"\n".join(lines[1:]))
         self.select();self.goto(1)
 
-    def design_picked(self,key):
-        from core import kalcopy_channels
-        if not key or kalcopy_channels.is_slot(key):self.goto(2)
+    # ---------------------------------------------------------- ② 모양 고르기
+    def refresh_designs(self):
+        from core import kalcopy_channels as kc
+        any_saved=False
+        for slot,b in zip(kc.SLOTS,self.saved_buttons):
+            ok=kc.is_slot(slot)
+            b.setVisible(ok);any_saved|=ok
+            if ok:b.setText("⭐  "+(kc.entry(slot).get("name") or "저장한 모양")+"\n     "+(kc.entry(slot).get("summary") or "")[:26])
+        self.saved_none.setVisible(not any_saved)
+        if not self.account.hasFocus():
+            self.account.setText(next((kc.entry(s).get("account","") for s in kc.SLOTS if kc.entry(s).get("account")),""))
+        idle=self.design_job is None
+        for w in (self.link,self.link_go,self.caps,self.auto_card,*self.saved_buttons):w.setEnabled(idle)
+
+    def choose_auto(self):
+        from core import kalcopy_channels as kc
+        kc.use("");self.goto(2)
+
+    def choose_saved(self,slot):
+        from core import kalcopy_channels as kc
+        kc.use(slot);self.goto(2)
+
+    def save_account(self):
+        """카드 이름표용 계정 이름. 링크를 넣으면 지우고 안내한다. 저장한 모든 모양에 같은 이름을 쓴다."""
+        from core import kalcopy_channels as kc
+        text=self.account.text().strip();name=kc.clean_account(text)
+        if name!=text:
+            url=kc.clean_link(text)
+            if url and not self.link.text().strip() and not name:self.link.setText(url)
+            self.account.setText(name)
+            self.link_state.setText("계정 이름 칸에는 이름만 넣어 주세요. 링크는 위 링크 칸에 넣었어요.")
+        for slot in kc.SLOTS:
+            e=kc.entry(slot)
+            if e.get("spec") and e.get("account","")!=name:
+                e["account"]=name;kc.save(slot,e)
+
+    def _design_slot(self):
+        from core import kalcopy_channels as kc
+        return next((s for s in kc.SLOTS if not kc.is_slot(s)),kc.SLOTS[0])
+
+    def analyze_link(self):
+        from core import kalcopy_channels as kc
+        if self.design_job:return
+        url=kc.clean_link(self.link.text())
+        if not url:
+            self.link_state.setText("인스타 게시물 링크를 붙여 넣어 주세요. (https:// 로 시작하는 주소)");return
+        self.link.setText(url)
+        slot=self._design_slot()
+        if kc.is_slot(slot):kc.clear(slot)
+        self._run_design(slot,url)
+
+    def analyze_captures(self):
+        from core import kalcopy_channels as kc
+        if self.design_job:return
+        files,_=QFileDialog.getOpenFileNames(self,"따라 할 채널의 게시물 캡처 고르기 (3~10장)","","이미지 (*.jpg *.jpeg *.png *.webp)")
+        if not files:return
+        slot=self._design_slot()
+        if kc.is_slot(slot):kc.clear(slot)
+        if not kc.add_images(slot,files):
+            self.link_state.setText("넣을 수 있는 사진이 없어요. jpg·png 캡처를 골라 주세요.");return
+        self._run_design(slot,"")
+
+    def _run_design(self,slot,url):
+        from core import kalcopy_channels as kc
+        from ui.kalcopy_channels import _Job
+        self.save_account()
+        account=self.account.text().strip()
+        host=url.split("/")[2] if url else ""
+        name=("인스타 채널" if "instagram" in host else host.replace("www.","")) or "캡처한 채널"
+        def work():
+            if url:kc.collect_link(slot,url)
+            return kc.analyze(slot,name,account)
+        job=_Job(work,self);self.design_job=job;self.design_slot=slot
+        job.finished.connect(self._design_done)
+        self.link_state.setText("⏳ 그 채널의 모양을 살펴보는 중이에요… (30초쯤 걸려요)")
+        self.refresh_designs();job.start()
+
+    @Slot()
+    def _design_done(self):
+        from core import kalcopy_channels as kc
+        job,self.design_job=self.design_job,None
+        if job.error:
+            self.link_state.setText("이 링크로는 모양을 가져오지 못했어요. [캡처 사진 넣기]로 해 보세요.\n("+str(job.error)[:80]+")")
+            self.refresh_designs()
+        else:
+            kc.use(self.design_slot if kc.is_slot(self.design_slot) else "")
+            self.link_state.setText("✔ 완료! 이 모양으로 만들기 화면으로 넘어갑니다.");self.link.clear()
+            self.refresh_designs();self.goto(2)
+        job.deleteLater()
+
+    def busy_design(self):
+        return self.design_job is not None
 
     def done_path(self):
         h=self.history.get(1)
@@ -407,7 +536,7 @@ class SimpleStudio(QWidget):
     def select(self,*_,auto=False):
         t=self.current();i=self.active
         for w in [self.edit,self.multi,self.create,self.preview]:w.setEnabled(bool(t) and i not in self.jobs)
-        self.create.setText(NAMES[i]+' 만들기')
+        self.create.setText('캐러셀 만들기 시작')
         if not t:
             self.head.setText("소재를 선택해 주세요");self.detail.clear();return
         # 사용자가 직접 고른 소재만 기억한다(분류 중에 고른 것도 유지). 목록을 다시 그릴 때의 자동 선택은 기록하지 않는다.
@@ -422,8 +551,14 @@ class SimpleStudio(QWidget):
             if profile().get("broadcast") and p.cid in ("02","03"):name="공식 방송 장면 전용"
         if not ai_session.CAN_DRAW:name='실제 사진 검색·검수'
         style=' · '.join(filter(None,benchmark.chosen(t.title,i)))
-        self.head.setText(t.title+("  ·  계정 기준 "+p.topic if p.topic else ""))
-        self.detail.setText("  ·  ".join(filter(None,[name,design,info,style,t.source])))
+        self.head.setText(t.title)
+        from core import kalcopy_channels as _kc
+        if _kc.is_slot(p.template):look="저장한 모양 · "+(_kc.entry(p.template).get("name") or "")
+        elif p.template:look="자동으로 고른 모양 · "+TEMPLATES[p.template]
+        elif p.key:look="자동으로 고른 모양 · "+cs.profile(p.key)['label']
+        else:look="자동으로 고른 모양"
+        pic="사진: 실제 사진 우선, 없으면 새로 만듦" if ai_session.CAN_DRAW else "사진: 실제 사진"
+        self.detail.setText(f"모양: {look}\n장 수: {p.count}장\n{pic}\n보통 3~6분 걸려요. 누르고 기다리기만 하면 끝까지 알아서 만들어요.")
         self.detail.setToolTip(t.source_link)
         self.preview.setText('미리보기 열기' if p in self.prepared else '첫 장 미리보기')
 
@@ -601,7 +736,7 @@ class SimpleStudio(QWidget):
             self.open.show()
         elif self.jobs:
             self.state.setText("⏳ 다른 형식에서 제작 중   ·   "+"   /   ".join(NAMES[k]+' '+job.message[:18]+' ⏱ '+self.elapsed(job) for k,job in self.jobs.items()))
-        else:self.state.setText("바로 만들거나 첫 장을 먼저 확인하세요. 같은 소재와 설정이면 첫 장을 재사용합니다.")
+        else:self.state.setText("[캐러셀 만들기 시작]을 누르세요.")
         if self.jobs or self.history:
             done=sum(not v[0].startswith('확인 필요') for v in self.history.values())
             bits=[]

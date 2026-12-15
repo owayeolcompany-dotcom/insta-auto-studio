@@ -531,8 +531,8 @@ def test_layout() -> None:
     check("reels" not in w._page_map and "formats" not in w._page_map and not any("4종" in t or "릴스" in t for t in visible),
           "릴스 · 한 소재로 4종 화면과 버튼 없음", ",".join(t for t in visible if "4종" in t or "릴스" in t))
     simple = w.tab_content.simple
-    check("kalcopy" not in w._page_map and len(simple.favorites.buttons) == 4 and simple.kalcopy is not None,
-          "칼카피 탭 없이 소재 고르기 화면 안에 즐겨찾기 1·2·3 + 채널 링크 칸")
+    check("kalcopy" not in w._page_map and len(simple.saved_buttons) == 3 and simple.link is not None and simple.auto_card is not None,
+          "칼카피 탭 없이 ② 모양 고르기 화면에 [자동] · [채널 링크] · [저장한 모양] 세 가지 카드")
     # 소재 골라 만들기: 만들기를 누르면 진행 중 표시(움직이는 막대 + 진행 시간)
     import time as _t, types
     from ui.simple_studio import SimpleStudio
@@ -551,8 +551,11 @@ def test_layout() -> None:
         check(s.active == 1 and all(b.isHidden() for k, b in enumerate(s.tabs) if k != 1) and not s.tabs[1].isHidden(),
               "만들기 화면은 캐러셀만 (릴스·단일·스토리 칸 숨김)")
         # 4단계 화면: 소재 고르기 → 디자인 → 제작 → 완성, 고르면 자동으로 넘어감
-        check(s.steps.count() == 4 and [b.text() for b in s.step_buttons] == ["① 소재·대본", "② 디자인 (칼카피)", "③ 제작", "④ 완성"],
-              "만들기 화면이 ① 소재·대본 ② 디자인 ③ 제작 ④ 완성 4단계", str(s.steps.count()))
+        s.goto(0)
+        check(s.steps.count() == 4 and "① 소재 고르기" in s.crumb.text() and "② 모양 고르기" in s.crumb.text(),
+              "만들기 화면이 ① 소재 고르기 ② 모양 고르기 ③ 만들기 ④ 완성", str(s.steps.count()))
+        hidden_extra = [b for b in (s.pin, s.edit, s.preview) if b.isVisibleTo(s)]
+        check(not hidden_extra, "복잡한 버튼(계정 기준·설정 바꾸기·첫 장 미리보기)은 [세부 설정] 안에 접어 둠")
         s.custom = None
         s.list.setCurrentCell(-1, 0)
         s.goto(2)
@@ -561,8 +564,9 @@ def test_layout() -> None:
         s.use_script()
         check(s.steps.currentIndex() == 1 and s.current() is s.custom and s.current().title.startswith("주휴수당"),
               "대본을 넣고 [다음] → 디자인 단계로 자동 이동 · 대본을 소재로 사용")
-        s.design_picked("")
-        check(s.steps.currentIndex() == 2 and "주휴수당" in s.head.text(), "기본 디자인을 고르면 제작 단계로 자동 이동", s.head.text()[:40])
+        s.choose_auto()
+        check(s.steps.currentIndex() == 2 and "주휴수당" in s.head.text() and "자동으로 고른 모양" in s.detail.text(),
+              "[자동으로 골라 주세요]를 누르면 바로 만들기 화면으로 이동", s.head.text()[:40])
         s.goto(3)
         check(s.steps.currentIndex() == 2, "완성본이 없으면 완성 단계로 가지 않음")
         s.goto(0);s.custom = None
@@ -590,11 +594,13 @@ def test_layout() -> None:
         check(_kc.clean_account("https://www.instagram.com/share/EatIMqSok") == "" and _kc.clean_account("@money_note_kr") == "money_note_kr"
               and _kc.clean_account("https://www.instagram.com/money_note_kr/") == "money_note_kr",
               "계정 칸에 게시물 링크를 넣으면 이름표에 링크가 찍히지 않음 (프로필 주소는 아이디만)")
-        box = s.kalcopy
-        box.link.clear();box.account.setText("https://www.instagram.com/share/EatIMqSok");box.save_account()
-        check(box.account.text() == "" and "instagram.com/share" in box.link.text() and "링크 칸" in box.status.text(),
-              "계정 칸의 링크는 링크 칸으로 옮기고 안내", box.status.text()[:40])
-        box.link.clear()
+        s.link.clear();s.account.setText("https://www.instagram.com/share/EatIMqSok");s.save_account()
+        check(s.account.text() == "" and "instagram.com/share" in s.link.text() and "링크 칸" in s.link_state.text(),
+              "계정 칸의 링크는 링크 칸으로 옮기고 안내", s.link_state.text()[:40])
+        s.link.clear()
+        s.link.setText("인스타")
+        s.analyze_link()
+        check(s.design_job is None and "링크" in s.link_state.text(), "링크가 아니면 분석하지 않고 쉬운 말로 안내")
     else:
         check(False, "소재 골라 만들기 화면 찾기")
     texts = [b.text() for b in w.home_page.findChildren(QPushButton)]
