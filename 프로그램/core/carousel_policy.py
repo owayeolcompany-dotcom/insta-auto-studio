@@ -91,7 +91,27 @@ def keep_locked(rows,feedback):
 # 마지막 수정에서도 남으면 멈추지 않고 넘어가는 문체 반복 규칙(내용·구조 오류는 그대로 막음)
 SOFT_STYLE=("앞 장과 같은 낱말","바로 앞 장과 같은 끝말")
 
-def blocks(rows,n,soft=False):
+PLAYLIST=re.compile(r"플레이\s*리스트|playlist|노래\s*모음|곡\s*모음|명곡\s*모음|띵곡|노동요|드라이브\s*(?:노래|음악)|들으면\s*좋은\s*노래",re.I)
+
+def is_playlist(source):
+    """소재 제목이 노래 모음(플레이리스트)인지."""
+    return bool(PLAYLIST.search((source or "").strip().splitlines()[0] if (source or "").strip() else ""))
+
+def playlist_rules(n):
+    songs=n-2
+    return dict(
+        type="플레이리스트 전용 구성(다른 규칙보다 우선)",
+        cover="1장 표지: 이 노래 모음을 한 문장으로 소개(세 줄). 예: 듣자마자 / 텐션 확 올라가는 / 에스파 노래 모음",
+        songs=f"2장부터 {songs+1}장까지 {songs}장: 한 장에 한 곡. text 첫 줄은 곡 제목만 그대로(원어 표기 유지), 둘째 줄은 그 곡을 한 줄로 소개하는 완결 문장. "
+              "모든 곡 장은 end=true이고 둘째 줄은 함/임/음/됨/했음/있음 중 하나로 끝내되 바로 앞 장과 같은 끝말을 쓰지 않는다. "
+              "keyword는 곡 제목(첫 줄의 낱말 하나 이상 그대로). person은 '가수 이름 | 곡 제목'. scene은 그 가수가 그 곡 무대에서 공연하는 실제 사진.",
+        songs_source="곡은 원문(영상 설명의 곡 목록)에 있는 곡만, 순서대로 쓴다. 곡 목록이 없으면 이 가수가 실제로 발표한 대표곡만 쓴다. "
+                     "확실하지 않은 곡·발매일·순위·수상·차트 기록은 쓰지 않는다. 가사는 한 줄도 옮겨 쓰지 않는다. 같은 곡을 두 번 쓰지 않는다.",
+        ending=f"{n}장(마지막): 이 모음 전체를 정리하는 완결 문장 한두 줄(예: 저장해 두고 출근길에 들어 보면 좋음). end=true.",
+        recommended_end_true=list(range(1,n+1)),
+    )
+
+def blocks(rows,n,soft=False,playlist=False):
     if len(rows)!=n or not 9<=n<=20:raise ValueError(f'표지 포함 {n}장 필요')
     from core.carousel_maker import SlideSpec,check_carousel_rules,continuing_ending,is_final_ending
     texts=[r['text'] for r in rows]
@@ -111,7 +131,7 @@ def blocks(rows,n,soft=False):
         if not any(kw in line for line in lines):raise ValueError(f"{j+1}장 강조어가 줄바꿈에 걸렸습니다. 강조어를 더 짧은 낱말로 바꾸세요.")
         if not r.get('scene'):raise ValueError(f"{j+1}장 장면 누락")
         if any(len(line)>80 for line in lines):raise ValueError(f"{j+1}장 줄 길이 초과")
-        if not j and rows[1].get("end") is True:
+        if not j and rows[1].get("end") is True and not playlist:
             raise ValueError("2장이 단독으로 끝났습니다. 표지는 완성된 한 문장으로 끝내세요. 2장은 새 문장의 시작이므로 end=false로 연결하세요.")
         if not j and '모르면손해'  in ''.join(t.split()):raise ValueError('표지의 상투적인 표현을 수정하세요.')
         if j==0:
@@ -150,12 +170,19 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         # 칼카피 채널: 그 채널의 말투·전개 패턴만 따른다(문구·인물은 가져오지 않음).
         rules["kalcopy"]=kalcopy_channels.writer_hint(style)
     rules["priority"]+=" 최우선 예외로 모든 장에 소재와 그 장 문장에 맞는 실제 사진(실사)을 쓴다. scene에는 실제로 찍힐 수 있는 사람·장소·사물·현장을 구체적으로 쓴다(도식·아이콘·그래픽 금지)."
+    playlist=is_playlist(source)
     rules["layout"]={
         "cover":"items[0]은 독립된 질문 또는 완성된 한 문장. text에 줄바꿈을 정확히 두 번 넣고 end=true. 본문과 이어 쓰지 않는다.",
         "body":"2장부터 별도 문장 시작. 이어지는 장(end=false)은 반드시 다음 끝말 중 하나로 끝낸다: "+"/".join(sorted(set(CONTINUING_ENDINGS)-{"때","도","니","데"},key=len))+" (명사·조사로 끊지 않는다. 예: '기준이', '경우'로 끝내면 오류). 종결 장만 함/임/음/됨 등으로 끝내고 end=true. 한 문장은 세 장을 넘지 않는다.",
         "recommended_end_true":[1]+[k for k in range(3,n) if k%2 and k!=n-1]+[n],
         "return":"장별 text 필드에 실제 줄바꿈이 담긴 JSON 문자열. 줄마다 한글 20자 이내. 모든 장의 keyword, scene 필수."
     }
+    if playlist:
+        # 노래 모음: 한 장에 한 곡. 문장을 여러 장에 걸쳐 잇는 일반 규칙 대신 장마다 완결.
+        rules["playlist"]=playlist_rules(n)
+        rules["layout"]["body"]="플레이리스트 규칙을 따른다: 곡마다 한 장, 장마다 완결 문장(end=true)."
+        rules["layout"]["recommended_end_true"]=list(range(1,n+1))
+        rules["priority"]+=" 이 소재는 노래 모음(플레이리스트)이다. rules.playlist 구성을 최우선으로 따른다. 사진은 그 가수 본인의 실제 무대·공식 사진만(이름 확인된 기사 사진), AI로 사람을 만들지 않는다. 앨범 표지 이미지는 쓰지 않는다."
     e.dump(work/'명령.json',rules)
     schema=dict(topic_title='',caption='',hashtags='',items=[dict(text='',keyword='',scene='',person='',end=False)],reason='')
     feedback=None
@@ -171,7 +198,7 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         fit_lines(rows)
         e.dump(work/f"배치_{attempt}.json",rows)
         try:
-            groups=blocks(rows,n,soft=attempt==3)
+            groups=blocks(rows,n,soft=attempt==3,playlist=playlist)
             from core.carousel_maker import find_korean_bold_font,_load_font
             font=_load_font(find_korean_bold_font(),40)
             for number,r in enumerate(rows,1):
@@ -196,8 +223,11 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
             feedback=dict(rows=rows,format=str(exc))
             continue
         context=dict(visual_scope=[r["scope"] for r in reviewed],material=source,topic=topic,previous=history(),reveal_start=n*2//3+1,slides=[r['text'] for r in rows])
+        if playlist:context["format"]="노래 모음(플레이리스트): 표지 다음 한 장에 한 곡씩 소개하는 것이 정상 구성이다. 곡을 차례로 보여 주는 것은 '핵심 답을 미리 노출'한 것이 아니다."
         if progress:progress('문장별 검수 중')
         issues=four_pack.review_sentences(work,context,lines,attempt)
+        if playlist:
+            for r in reviewed:r["playlist"]=True
         if not issues:
             return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
         # 마지막 수정에서도 '조금 길다'만 남았으면 제작을 멈추지 않는다(길이는 읽기 편의 문제라 내용 오류가 아님).

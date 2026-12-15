@@ -809,6 +809,28 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_playlist_layout(tmp: Path) -> None:
+    """플레이리스트 전용 구성: 표지 + 한 장에 한 곡(곡 제목 + 한 줄 소개) + 마무리."""
+    from core import carousel_policy as cp
+    check(cp.is_playlist("Playlist | 🔥 듣자마자 텐션 확 끌어올리는 에스파(aespa) 노래 모음") and cp.is_playlist("출근길 플레이리스트")
+          and not cp.is_playlist("청년 월세 지원 신청 방법"), "노래 모음 소재를 알아봄")
+    rows = [dict(text="듣자마자\n텐션 확 올라가는\n에스파 노래 모음", keyword="에스파", scene="s", end=True)]
+    for t, d in [("Supernova", "첫 소절부터 강렬함"), ("Whiplash", "후렴이 오래 기억됨"), ("Armageddon", "웅장한 사운드가 좋음"),
+                 ("Next Level", "에스파를 알린 대표곡임"), ("Drama", "리듬이 시원하게 터짐"), ("Spicy", "여름에 듣기 좋은 곡임"),
+                 ("Savage", "퍼포먼스가 돋보이는 곡이 있음")]:
+        rows.append(dict(text=t + "\n" + d, keyword=t.split()[0], scene="s", end=True))
+    rows.append(dict(text="저장해 두고\n출근길에 들어 보면 좋음", keyword="출근길", scene="s", end=True))
+    groups = cp.blocks(rows, len(rows), playlist=True)
+    check(groups == [[k] for k in range(len(rows))], "곡마다 한 장씩 끝나는 구성이 형식 검사를 통과", str(groups))
+    try:
+        cp.blocks(rows, len(rows)); normal = "ok"
+    except ValueError as exc:
+        normal = str(exc)
+    check("2장이 단독으로" in normal, "일반 소재는 기존 문장 잇기 규칙 그대로")
+    r = cp.playlist_rules(9)
+    check("가사는 한 줄도" in r["songs_source"] and "원문" in r["songs_source"] and "7장" in r["songs"], "곡은 원문 목록·실제 곡만, 가사 복사 금지")
+
+
 def test_playlist_youtube_source(tmp: Path) -> None:
     """유튜브 플레이리스트 소재: 기사 본문이 없어도 멈추지 않고 제목으로 만든다. 검색은 뉴스·유튜브 동시에."""
     from core import article_context as ac, media_fetcher as mf
@@ -1134,7 +1156,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:
