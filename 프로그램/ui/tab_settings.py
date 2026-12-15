@@ -2,6 +2,22 @@
 from __future__ import annotations
 
 from core import studio_ai as ai_session
+
+
+def restart_app(widget=None) -> bool:
+    """프로그램을 다시 시작한다(제작 AI 변경 적용). 만드는 중이면 창 닫기 확인이 먼저 나온다."""
+    import sys
+    from PySide6.QtCore import QProcess
+    from PySide6.QtWidgets import QApplication
+
+    win = widget.window() if widget is not None else None
+    if win is not None and not win.close():
+        return False
+    exe = sys.executable
+    args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
+    QProcess.startDetached(exe, args)
+    QApplication.quit()
+    return True
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -935,6 +951,17 @@ class SettingsTab(QWidget):
 
     def on_save_all(self) -> None:
         self.save_all_settings()
+        if ai_session.read() != ai_session.ACTIVE:
+            # 제작 AI를 바꿨으면 앱을 다시 열어야 적용된다. 사용자가 직접 끄고 켤 필요 없이 바로 다시 시작한다.
+            ans = QMessageBox.question(
+                self,
+                "제작 AI 변경",
+                f"제작 AI를 {self.provider.currentText()}(으)로 바꿨습니다.\n지금 프로그램을 다시 시작해서 바로 적용할까요?",
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                if not restart_app(self):
+                    self.lbl_save_feedback.setText("진행 중인 작업이 끝난 뒤 프로그램을 닫았다 다시 열면 적용됩니다.")
+                return
 
         writer_desc=self.provider.currentText()+" · 앱을 다시 열면 적용됩니다."
         self.lbl_save_feedback.setText(

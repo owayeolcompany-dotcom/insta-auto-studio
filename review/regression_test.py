@@ -57,6 +57,27 @@ def test_endings() -> None:
 
 
 # ── 2. 표지 줄바꿈·강조어 ──────────────────────────────────────────
+def test_restart_on_ai_change(tmp: Path) -> None:
+    """제작 AI를 바꿔 저장하면 다시 시작을 묻고, 예를 누르면 프로그램을 다시 실행한다."""
+    from ui import tab_settings as ts
+    from core import studio_ai
+    from PySide6.QtWidgets import QMessageBox
+    started = []
+    old = (ts.restart_app, QMessageBox.question, QMessageBox.information, studio_ai.read)
+    try:
+        ts.restart_app = lambda w=None: (started.append(1), True)[1]
+        QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)
+        QMessageBox.information = staticmethod(lambda *a, **k: None)
+        studio_ai.read = lambda: "claude" if studio_ai.ACTIVE == "codex" else "codex"
+        page = ts.SettingsTab.__new__(ts.SettingsTab)
+        page.save_all_settings = lambda: None
+        page.provider = type("P", (), {"currentText": lambda self: "Codex 단독"})()
+        ts.SettingsTab.on_save_all(page)
+        check(started == [1], "제작 AI를 바꿔 저장하면 바로 다시 시작해서 적용")
+    finally:
+        ts.restart_app, QMessageBox.question, QMessageBox.information, studio_ai.read = old
+
+
 def test_korean_photos(tmp: Path) -> None:
     """Codex 모드: 무료 사진은 한 번만 찾고, 서양인 사진으로 때우지 않고, 새로 만드는 사진은 한국 사람·한국 배경."""
     from core import stock_video as sv, format_engine as fe, image_pipeline as ip
@@ -984,7 +1005,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:
