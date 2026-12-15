@@ -57,6 +57,37 @@ def test_endings() -> None:
 
 
 # ── 2. 표지 줄바꿈·강조어 ──────────────────────────────────────────
+def test_korean_photos(tmp: Path) -> None:
+    """Codex 모드: 무료 사진은 한 번만 찾고, 서양인 사진으로 때우지 않고, 새로 만드는 사진은 한국 사람·한국 배경."""
+    from core import stock_video as sv, format_engine as fe, image_pipeline as ip
+    calls = []
+    old = (sv.make_query, sv.keys, ip.search_openverse, fe.ask)
+    try:
+        sv.make_query = lambda *a, **k: (calls.append(1), ("office worker", None))[1]
+        sv.keys = lambda: {}
+        ip.search_openverse = lambda q, n=10: []
+        sv.find_photo(tmp / "kp1", "문장", topic="t", korean=True)
+        once = len(calls)
+        calls.clear()
+        sv.find_photo(tmp / "kp2", "문장", topic="t2", korean=False)
+        check(once == 1 and len(calls) == 3, "Codex 모드는 무료 사진을 한 번만 찾고 없으면 바로 한국 사람 사진을 새로 만듦", f"{once} / {len(calls)}")
+        seen = {}
+        def fake(work, stage, data, files=None):
+            seen["task"] = data.get("task", "")
+            return dict(inspected=True, match=True, reason="ok")
+        fe.ask = fake
+        from PIL import Image
+        img = tmp / "kp.jpg"
+        Image.new("RGB", (400, 500), (90, 90, 90)).save(img)
+        fe.check_photo(tmp, 0, "문장", img, stock=True, korean=True)
+        check("한국 사람" in seen["task"] and "한국 아님" in seen["task"], "무료 사진 검수에 '사람이 보이면 한국 사람·한국 현장' 기준 추가")
+    finally:
+        sv.make_query, sv.keys, ip.search_openverse, fe.ask = old
+    src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "format_engine.py").read_text(encoding="utf8")
+    check("Set in South Korea: any people are ordinary Korean adults" in src and "korean=not ai_session.PHOTOS" in src,
+          "AI가 새로 만드는 사진은 한국 사람·한국 배경으로 지시")
+
+
 def test_parallel_photos(tmp: Path) -> None:
     """사진을 3장씩 동시에 찾고, 겹친 사진은 뒤 장만 다시 찾는다. 내려받기 간격은 전체 기준."""
     import threading, time
@@ -922,7 +953,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

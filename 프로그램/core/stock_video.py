@@ -211,7 +211,7 @@ def _pace(gap: float = 1.0) -> None:
 
 
 def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedback: str = "",
-               exclude: Optional[set] = None, tries: int = 4) -> Optional[tuple[str, str, str]]:
+               exclude: Optional[set] = None, tries: int = 4, korean: bool = False) -> Optional[tuple[str, str, str]]:
     """영상이 없을 때 실제 사진을 찾는다. Pexels·Pixabay 키가 있으면 거기서, 없어도 Openverse(상업적 이용 가능 사진)에서 찾는다."""
     from core import format_engine as e
     from core import image_pipeline as ip
@@ -230,7 +230,11 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
     # 검색어가 빗나가면 불합격 이유를 반영해 다른 검색어로 두 번 더 찾는다.
     # 그래도 없으면 같은 소재의 다른 장에서 통과했던 검색어로 아직 안 쓴 사진을 찾는다.
     reuse = list(GOOD_QUERIES.get(topic, []))[-2:] if topic else []
-    for attempt in range(3 + len(reuse)):
+    # Codex 모드(korean): 무료 사진에는 한국 사람 사진이 드물다. 한 번만 찾아보고, 없으면 바로 한국 사람 사진을 새로 만든다.
+    rounds = 1 if korean else 3 + len(reuse)
+    if korean:
+        tries = 3
+    for attempt in range(rounds):
         if attempt < 3:
             used = [x["query"] for x in log if x.get("query")]
             query, category = make_query(dest, text, scene, topic, (feedback + (" · 이미 쓴 검색어(다른 말로 바꿀 것): " + ", ".join(used) if used else "")).strip(" ·"), with_category=True)
@@ -301,7 +305,7 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                     log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=str(bad)[:200]))
                     continue
                 source = f"{c.source} · {c.url}"
-                reason = e.check_photo(dest, 0, text, p, "", source, stock=True)
+                reason = e.check_photo(dest, 0, text, p, "", source, stock=True, korean=korean)
                 log[-1]["used"] = source
                 if topic and (query, category) not in GOOD_QUERIES.setdefault(topic, []):
                     GOOD_QUERIES[topic].append((query, category))
@@ -314,7 +318,8 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                 log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=feedback))
                 pool.append((p, f"{c.source} · {c.url}", feedback))
                 logging.info("무료 사진 후보 불합격: %s", exc)
-    picked = pick_best(dest, text, topic, pool) if pool else None
+    # korean: 기준에 못 미친 사진으로 때우지 않는다(서양인 사진이 들어감). 새로 만드는 쪽으로 넘긴다.
+    picked = pick_best(dest, text, topic, pool) if pool and not korean else None
     if picked:
         log.append(dict(best_pick=picked[2], reason=picked[1]))
     e.dump(dest / "무료사진검색.json", log)
