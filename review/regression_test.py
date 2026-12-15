@@ -86,6 +86,17 @@ def test_parallel_photos(tmp: Path) -> None:
     again = [j for j, f in calls if f]
     check(peak[0] == fp.WORKERS and sorted(again) == [2, 3, 4],
           "사진 찾기 3장씩 동시에 · 겹친 사진은 뒤 장만 다시", f"동시 {peak[0]} · 재검색 {again}")
+    from core import format_engine as fe2
+    saved_ask = fe2.ask
+    fe2.ask = lambda *a, **k: {"index": -1, "reason": "모두 제외"}
+    try:
+        pool = [(pics[0], "a", "검수 불합격 · 캐리커처 피규어"), (pics[2], "c", "검수 불합격 · 서류에 영어 글자")]
+        got = sv.pick_best(tmp, "문장", "소재", pool)
+        only_bad = sv.pick_best(tmp, "문장", "소재", pool[:1])
+    finally:
+        fe2.ask = saved_ask
+    check(got and got[0] == pics[2] and only_bad is None,
+          "AI가 하나도 못 고르면 가장 가벼운 사유의 사진을 써서 멈추지 않음(그림·피규어만 있으면 쓰지 않음)", str(got)[:60])
     sv.reset_claims()
     check(sv.claim("abc") and not sv.claim("abc") and (sv.release("abc") or sv.claim("abc")),
           "동시에 찾을 때 다른 장이 잡은 사진은 건너뜀(떨어지면 다시 풀어 줌)")

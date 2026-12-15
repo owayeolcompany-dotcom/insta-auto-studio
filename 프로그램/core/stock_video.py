@@ -340,8 +340,14 @@ def pick_best(dest: Path, text: str, topic: str, pool: list) -> Optional[tuple[s
     try:
         i = int(got.get("index"))
     except (TypeError, ValueError):
-        return None
+        i = -1
     if not 0 <= i < len(pool):
-        return None
+        # 그래도 멈추지 않는다: 그림·피규어·전혀 다른 주제가 아닌 후보 중 검수 사유가 가장 가벼운 것을 쓴다.
+        def bad(x):
+            return any(w in str(x[2]) for w in ("일러스트", "피규어", "캐리커처", "그래픽", "아이콘", "음식", "동물", "선정"))
+        i = pool.index(min(pool, key=bad))
+        if bad(pool[i]):
+            return None
+        got = dict(reason="AI가 고르지 못해 검수 사유가 가장 가벼운 후보를 사용")
     path, source, _ = pool[i]
     return str(path), "배경 사진 선택 · " + str(got.get("reason") or "")[:200], source

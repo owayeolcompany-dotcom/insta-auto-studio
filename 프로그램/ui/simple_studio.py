@@ -17,7 +17,7 @@ NAMES=engine.NAMES
 SIZES=('16초 · 무음','12장','1장','3장')
 PURPOSE=('공감 · 시연','비교 · 절차','사진 · 한 문장','알림 · 참여')
 # 정보 전달용이라 실제 모습을 보여 주는 실사만 쓴다(그림체 선택지 없음).
-MEDIA={'실사':'Realistic editorial photograph, no illustration. '}
+MEDIA={'실사':'Realistic editorial photograph, no illustration. Set in South Korea with Korean people. '}
 BASE_TEMPLATES={'default':'기본 디자인','senior':'큰 글씨 정보형','magazine':'매거진 포토','dark_rank':'랭킹형','story':'스토리 컷 분할'}
 class _Templates(dict):
     """기본 디자인 + 칼카피 채널 즐겨찾기(분석이 끝난 칸)를 그때그때 합쳐서 보여 준다."""
