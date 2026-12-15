@@ -214,7 +214,13 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
     save()
     def make_image(j,feedback=""):
         r=rows[j]
-        if not budgets[j][0]:return False
+        if not budgets[j][0]:
+            if i!=1 or not feedback:return False
+            # 검수에서 여러 번 떨어져 더 찾을 횟수가 없으면, 멈추지 않고 이 장만 글 카드로 바꾼다.
+            progress(f'{j+1}/{len(rows)} 맞는 사진을 더 찾지 못해 이 장은 글 카드로 만듭니다')
+            r.update(image=plain_card(work,j,"#1F2A44"),reason="사진 못 찾음 → 글 카드 · "+str(feedback)[:200],evidence="",no_photo=True)
+            r['signature']=e.signature(i,r);save()
+            return True
         from core import kalcopy_channels
         if i==1 and kalcopy_channels.text_only(r.get("template","")):
             # 글만 있는 모양: 사진을 찾지 않는다(그리는 쪽에서 사진을 쓰지 않음). 장마다 다른 빈 바탕 파일만 둔다.
@@ -265,6 +271,13 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
         video_check(work,out,rows,key,source,ident)
     if i==1:
         if not cs.ready(out):raise ValueError("출력 대조 기록과 파일이 일치하지 않습니다.")
+        if rows and rows[0].get("playlist"):
+            # 노래 모음: 곡 장(2장~끝 앞 장)을 15초 무음 영상으로도 만든다. 음악은 인스타 앱 [음악 추가]로 붙인다.
+            try:
+                from core import playlist_video
+                playlist_video.make_all(out,len(rows),progress)
+            except Exception as exc:  # 영상이 실패해도 사진 캐러셀은 그대로 완성
+                progress(f"곡 장 영상은 만들지 못했어요(사진 캐러셀은 완성) · {exc}"[:200])
         from core.storage import append_used_topic
         title=source.strip().splitlines()[0]
         with policy.LOCK:

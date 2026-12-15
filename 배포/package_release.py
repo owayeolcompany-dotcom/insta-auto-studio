@@ -176,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
         # 릴스 실제 영상 검색(함수 안에서 불러오므로 명시)
         "--hidden-import",
         "core.stock_video",
+        "--hidden-import",
+        "core.playlist_video",
         "--add-data",
         f"{PROGRAM_DIR / 'assets'};assets",
         "--add-data",

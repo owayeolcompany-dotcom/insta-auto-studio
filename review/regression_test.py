@@ -809,6 +809,25 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_playlist_video_and_soft_photo(tmp: Path) -> None:
+    """곡 장 15초 영상(무음, LP판 회전) · 일반 정보 장은 주제에 맞는 현장 사진이면 통과 · 검수 횟수 소진 시 글 카드."""
+    import shutil, subprocess
+    from PIL import Image
+    from core import playlist_video as pv, format_engine as e
+    for n in (1, 2, 3):
+        Image.new("RGB", (1080, 1350), (90, 40, 60)).save(tmp / f"{n:02d}.jpg")
+    out = pv.make_all(tmp, 3)
+    check([p.name for p in out] == ["02_영상.mp4"], "표지·마무리는 사진 그대로, 곡 장만 영상", str(out))
+    if shutil.which("ffprobe"):
+        info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration", "-of", "csv=p=0", str(out[0])],
+                              capture_output=True, text=True).stdout
+        check("video,1080,1350,15" in info and "audio" in info, "곡 장 영상: 1080x1350 · 15초 · 무음 트랙(인스타에서 음악 추가)", info.replace("\n", " "))
+    check(e.general(1, dict(person="", scope=dict(kind="general"))) and not e.general(1, dict(person="아일릿 | 무대", scope=dict(kind="portrait"))),
+          "일반 정보 장만 '주제에 맞는 현장 사진' 기준 적용(인물 장은 엄격 유지)")
+    src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "four_pack.py").read_text(encoding="utf8")
+    check("맞는 사진을 더 찾지 못해 이 장은 글 카드로" in src and "playlist_video.make_all" in src, "검수에 계속 떨어지면 멈추지 않고 그 장만 글 카드")
+
+
 def test_playlist_layout(tmp: Path) -> None:
     """플레이리스트 전용 구성: 표지 + 한 장에 한 곡(곡 제목 + 한 줄 소개) + 마무리."""
     from core import carousel_policy as cp
@@ -1156,7 +1175,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

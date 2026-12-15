@@ -103,7 +103,7 @@ def check_photo(work,i,text,path,ref='',evidence='',cast='',scope=None,scene='',
         compare+=(' 이 파일은 맞는 실제 사진이 없어 앱이 실사 사진처럼 새로 만든 이미지이며 scene은 의도한 장면이다. '
                   '실제로 찍을 수 있는 사람·장소·사물·현장(예: 고용센터 창구, 서류를 보는 손, 일하는 사람)이 scene과 일치하고 문장 내용과 어긋나지 않을 때 match=true. '
                   '제도 이름 같은 표기나 사진 설명이 없다는 이유만으로 불합격하지 않는다. 아이콘·도식·그래픽·일러스트처럼 보이면 불합격. 문장과 다른 주제, 엉뚱한 사물, 흐림, 잘림, 의도하지 않은 글자는 불합격.')
-    if stock and not ref and not scope:
+    if stock and not ref and not (scope and scope.get("kind") in ("portrait","record")):
         # 무료 사진 사이트(Pixabay·Pexels·Openverse)의 실제 사진. 제도·날짜·금액처럼 사진으로 직접 찍을 수 없는 문장이 많아
         # 문장을 그대로 증명하라고 하면 언제나 불합격한다. 이 장의 주제와 맞는 실제 현장이면 통과시킨다.
         compare+=(' 이 파일은 무료 사진 사이트의 실제 사진이며, 정보형 문장에 어울리는 배경 사진으로 쓴다. '
@@ -369,6 +369,10 @@ def export(work,i,rows,caption,ref,progress=lambda x:None):
         status='PREVIEW',checklist=FORMATS[i]['check'],metric=FORMATS[i]['metric'],hashes={p.name:digest(p) for p in files}))
     return dest
 
+def general(i,r):
+    """특정 인물·행사가 아닌 일반 정보 장(캐러셀). 주제와 맞는 실제 현장 사진이면 통과시킨다."""
+    return i==1 and not r.get('person') and not r.get('cast') and (r.get('scope') or {}).get('kind') not in ('portrait','record')
+
 def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
     for n,r in enumerate(rows,1):
         if not r['text'].strip() or not Path(r['image']).is_file():
@@ -409,7 +413,7 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
         def one(n):
             r=rows[n-1]
             if r.get('no_photo'):return n,'사진 못 찾음 → 글 카드 · 전체 시트에서 글 확인',None
-            try:return n,check_photo(dest,i,r['text'],dest/f'{n:02d}.jpg',r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope')),None
+            try:return n,check_photo(dest,i,r['text'],dest/f'{n:02d}.jpg',r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'),stock=general(i,r)),None
             except VisualMismatch as exc:return n,None,exc
         with ThreadPoolExecutor(3) as pool:
             first={n:(why,exc) for n,why,exc in pool.map(one,range(1,len(rows)+1))}
@@ -425,7 +429,10 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
                 if pending:
                     exc0,pending=pending[1],None
                     raise exc0
-                reason=check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'))
+                if r.get('no_photo'):
+                    reason='사진 못 찾음 → 글 카드 · 전체 시트에서 글 확인'
+                    break
+                reason=check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'),stock=general(i,r))
                 break
             except VisualMismatch as exc:
                 if not repair or i==0 or not repair(n-1,str(exc)):raise
@@ -461,7 +468,8 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
                     p=dest/f'{j+1:02d}.jpg'
                     p.rename(work/f"rejected_{j+1}_{uuid.uuid4().hex[:8]}.jpg")
                     render(i,r,ref).save(p,quality=95,subsampling=0)
-                    reason=check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'))
+                    reason=('사진 못 찾음 → 글 카드' if r.get('no_photo') else
+                            check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'),stock=general(i,r)))
                     review[j]['reason']=reason
                     data['hashes'][p.name]=digest(p)
                     data['rows']=rows
