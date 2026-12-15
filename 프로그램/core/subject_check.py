@@ -70,7 +70,7 @@ def plan(work,source,rows,caption=''):
                 raise ValueError(f"{j}장 · {subject} 구별 근거 누락")
             if kind=='portrait' and not old:r['person']=subject+' | '+term
         elif kind!='general' or subject or term:raise ValueError(f"{j}장 소재 구분 불일치")
-        r['scope']=dict(number=j,kind=kind,subject=subject,term=term,lead=lead,topic=source.splitlines()[0][:250],
+        r['scope']=dict(number=j,kind=kind,subject=subject,term=term,alias=alias_of(source,subject),lead=lead,topic=source.splitlines()[0][:250],
                         story=bound,line=digest(r['text']))
     if specific and rows and any(r["scope"]["kind"]=="portrait" and r["scope"]["subject"]==lead for r in rows):
         if rows[0]["scope"]["kind"]!="portrait":raise Incomplete("주인공이 확인되는 표지 구성이 필요합니다.")
@@ -79,10 +79,23 @@ def plan(work,source,rows,caption=''):
 def required(row):
     return (row.get('scope') or {}).get('kind') in ('portrait','record')
 
+def alias_of(source,subject):
+    """원문에 '아일릿 (ILLIT)'처럼 괄호로 적힌 다른 표기(영문 이름)."""
+    if not subject:return ''
+    m=re.search(re.escape(subject)+r"\s*[\(（]\s*([A-Za-z0-9][A-Za-z0-9 .&'-]{0,29})\s*[\)）]",str(source or ''))
+    return m.group(1).strip() if m else ''
+
+def names(scope):
+    return [x for x in (scope.get('subject',''),scope.get('alias','')) if x]
+
+def same_person(value,scope):
+    return clean(value) in {clean(x) for x in names(scope)}
+
 def caption_ok(scope,url,caption):
     if not scope or scope.get('kind')=='general':return True
     if not isinstance(url,str) or urlsplit(url).scheme not in ('http','https') or not urlsplit(url).hostname or stock(url) or not isinstance(caption,str):return False
-    return mentions(caption,scope['subject']) and clean(scope['term']) in clean(caption)
+    # 사진 설명에 주인공 이름(한글 또는 영문)만 있으면 통과. 곡 제목·방송 이름까지 요구하면 흔한 기사 사진이 전부 떨어진다.
+    return any(mentions(caption,n) for n in names(scope))
 
 def verified(row,path,entry):
     from core.format_engine import digest as file_hash
@@ -93,8 +106,8 @@ def verified(row,path,entry):
     if not caption_ok(scope,entry.get('url'),entry.get('evidence')):return False
     article=entry.get('article','')
     if not article.startswith(('http://','https://')) or stock(article):return False
-    if entry.get('person') and clean(entry['person'])!=clean(scope['subject']):return False
-    if scope['kind']=='portrait' and (entry.get('identity_supported') is not True or clean(entry.get('person'))!=clean(scope['subject'])):return False
+    if entry.get('person') and not same_person(entry['person'],scope):return False
+    if scope['kind']=='portrait' and (entry.get('identity_supported') is not True or not same_person(entry.get('person'),scope)):return False
     return entry.get('context_supported') is True
 
 def attach(row,path,entry):
@@ -110,20 +123,22 @@ def get_photo(work,i,row,budget,feedback=''):
     if scope['line']!=digest(row['text']):raise ValueError(f"{j}장 문구 변경 · 소재 확인을 다시 해 주세요.")
     skip=row.setdefault('skip_hashes',[])
     why=feedback
+    attempt=-1
     while budget[0]>0:
-        attempt=3-budget[0];budget[0]-=1
+        attempt+=1;budget[0]-=1
         path=row.pop('original','') if not why else ''
         row.pop('original',None)
         if not path or not verified(row,path,row.get('photo_record')):
             dest=Path(work)/('subject_'+str(j)+'_'+uuid.uuid4().hex[:10])
-            query=[f'{who} {term}',f'{who} {term} {scope["topic"]}',f'{term} {who} 공식'][min(2,attempt)]
+            alias=scope.get('alias','')
+            query=[f'{who} {term}',f'{who} {scope["topic"]}',f'{alias or who} {term}',f'{who} 무대',f'{term} {who} 공식'][min(4,attempt)]
             s=SlideSpec(row['text'],image_prompt=row.get('scene',''),scope=scope)
             report=ip.PipelineReport()
             picked=ip.select_images_for_slides(scope['topic'],[s],dest,report=report,exclude_hashes=skip,search_override=query)
             if not picked:
                 if getattr(report,'notes',[]) and any('계획 실패' in x for x in report.notes) and (dest/'article_sheet.jpg').exists():
                     raise ValueError(f"{j}장 · 사진 검수 연결을 확인하세요.")
-                why="일치하는 사진 설명이 없습니다.";continue
+                why="맞는 사진 없음 · "+" / ".join([*getattr(report,'notes',[])[-2:],*[str(v) for v in getattr(report,'per_slide',{}).values()]][:3]);continue
             path=picked[0][0]
             proof=json.loads((dest/ip.VERIFIED_FILE).read_text('utf8')).get(str(Path(path).resolve()))
             if not attach(row,path,proof):
@@ -149,7 +164,8 @@ def validate(rows):
     seen=set()
     for j,r in enumerate(rows,1):
         sc=r.get("scope",{})
-        if required(r) and sc.get("kind")=="portrait" and clean(name(r.get("person")))!=clean(sc["subject"]):
+        if r.get('no_photo'):continue  # 사진을 끝내 못 찾아 글 카드로 만든 장
+        if required(r) and sc.get("kind")=="portrait" and not same_person(name(r.get("person")),sc):
             raise ValueError(f"{j}장 원문과 지정한 인물이 다릅니다.")
         if sc.get('number')!=j or sc.get('story')!=rows[0]['scope']['story'] or sc.get('line')!=digest(r['text']):
             raise ValueError(f"{j}장 대본·출처 확인 버전이 다릅니다.")

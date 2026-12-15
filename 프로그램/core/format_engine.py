@@ -94,7 +94,7 @@ def check_photo(work,i,text,path,ref='',evidence='',cast='',scope=None,scene='',
     refs=plush.refs(cast)
     if cast and ref:raise ValueError('캐릭터 장면에는 실존 인물을 함께 지정할 수 없습니다.')
     compare=(' 첫 파일은 결과, 이후 파일은 순서대로 캐릭터 기준 이미지. 전부 직접 열고 등장 수, 종류, 의상, 주인공과 친구의 외형을 비교한다. 누락·중복·다른 디자인이면 불합격. '+plush.brief(cast)) if cast else '' 
-    if ref and (not evidence or ref.removeprefix('인물:').split('|')[0].strip().casefold() not in evidence.casefold()):
+    if ref and (not evidence or not any(n.casefold() in evidence.casefold() for n in [ref.removeprefix('인물:').split('|')[0].strip(),*([scope.get('alias')] if scope and scope.get('alias') else [])])):
         raise ValueError('인물 이름과 사진 설명 불일치')
     if i==1:compare+=' 흐림, 큰 로고, 배경 자막 띠, 무관한 클로즈업, 가려진 글자 및 잘림을 불합격 처리한다. 앱이 얹은 본문과 강조어는 허용한다.'
     if scene and not ref and not scope:
@@ -387,7 +387,7 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
             if r.get('signature')!=signature(i,r):raise ValueError('대본 또는 검수 사진이 변경되었습니다.')
         for attempt in range(0 if text_card else 3):
             try:
-                unique([r['image'] for r in rows])
+                unique([r['image'] for r in rows if not r.get('no_photo')])
                 break
             except RejectedPhotos as exc:
                 if not repair or attempt==2:raise
@@ -408,6 +408,7 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
         progress(f'출력 화면 {len(rows)}장 원문 대조 중 · 3장씩 동시에')
         def one(n):
             r=rows[n-1]
+            if r.get('no_photo'):return n,'사진 못 찾음 → 글 카드 · 전체 시트에서 글 확인',None
             try:return n,check_photo(dest,i,r['text'],dest/f'{n:02d}.jpg',r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope')),None
             except VisualMismatch as exc:return n,None,exc
         with ThreadPoolExecutor(3) as pool:
@@ -448,12 +449,14 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
             progress(f"전체 시트 검수 · {attempt+1}차")
             try:
                 check_set(dest,[dest/f'{k+1:02d}.jpg' for k in range(len(rows))],[r['text'] for r in rows],rows[0].get('account_topic',''),[r['image'] for r in rows],rows,
-                          label=kalcopy_channels.label(rows[0].get('template','')),text_card=text_card)
+                          label=kalcopy_channels.label(rows[0].get('template','')),text_card=text_card,
+                          plain_cards=[k for k,r in enumerate(rows) if r.get('no_photo')])
                 break
             except RejectedPhotos as exc:
                 if not repair or attempt==2:raise
                 for j,why in exc.issues.items():
                     r=rows[j]
+                    if r.get('no_photo'):continue
                     if not repair(j,why):raise
                     p=dest/f'{j+1:02d}.jpg'
                     p.rename(work/f"rejected_{j+1}_{uuid.uuid4().hex[:8]}.jpg")

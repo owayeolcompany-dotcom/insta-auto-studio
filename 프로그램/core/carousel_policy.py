@@ -208,9 +208,9 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         feedback=dict(rows=rows,issues=issues,groups=groups,locked=sorted(set(range(n))-bad))
     raise ValueError('캐러셀 확인 필요')
 
-def finish(folder,files,texts,topic='',images=None,rows=None,label='',text_card=False):
+def finish(folder,files,texts,topic='',images=None,rows=None,label='',text_card=False,plain_cards=()):
     from core import format_engine as e,card_check
-    return card_check.confirm(folder,files,texts,topic,images,e.ask,rows,label=label,text_card=text_card)
+    return card_check.confirm(folder,files,texts,topic,images,e.ask,rows,label=label,text_card=text_card,plain_cards=plain_cards)
 
 def prepare(work,rows,source,cid):
     """Resolve one candidate set per project, independent of the design."""

@@ -38,11 +38,11 @@ def quality(path):
         if dark>0.72:return "화면 대부분이 검은색입니다."
     return ''
 
-def unique(paths,plain=False):
+def unique(paths,plain=False,skip=()):
     seen=[];issues={}
     for n,path in enumerate(paths):
         if not path or not Path(path).is_file():raise ValueError(f"{n+1}장 사진 누락")
-        issue='' if plain else quality(path)
+        issue='' if plain or n in skip else quality(path)
         if issue:issues[n]=issue
         fp=fingerprint(path)
         match=next((k for k,p in enumerate(seen) if same(p,fp)),None)
@@ -50,16 +50,16 @@ def unique(paths,plain=False):
         seen.append(fp)
     if issues:raise RejectedPhotos(issues)
 
-def confirm(folder,files,texts,topic,images,review,rows=None,label="",text_card=False):
+def confirm(folder,files,texts,topic,images,review,rows=None,label="",text_card=False,plain_cards=()):
     from core.format_engine import digest,dump
     from core.carousel_maker import build_contact_sheet
     folder=Path(folder)
     if len(files)!=len(texts) or not 9<=len(files)<=20:raise ValueError("캐러셀 장수 불일치")
     if images is not None:
         if len(images)!=len(files):raise ValueError("사진 수 불일치")
-        if not text_card:unique(images)
-    # 글만 있는 카드는 밝은 단색 바탕이 정상이라 '한 가지 색' 품질 검사를 하지 않는다.
-    unique(files,plain=text_card)
+        if not text_card:unique([p for k,p in enumerate(images) if k not in plain_cards])
+    # 글만 있는 카드는 단색 바탕이 정상이라 '한 가지 색' 품질 검사를 하지 않는다.
+    unique(files,plain=text_card,skip=plain_cards)
     frames=[]
     for f in files:
         with Image.open(f) as im:
@@ -69,7 +69,7 @@ def confirm(folder,files,texts,topic,images,review,rows=None,label="",text_card=
     build_contact_sheet(frames).save(sheet,quality=95)
     def hashes():return {p.name:digest(p) for p in [*files,sheet]}
     snapshot=hashes()
-    prompt=dict(task="AI 최종 화면 확인. 시트 전체를 직접 열고 순서·연결·인과·계정 주제, 표지 세 줄을 이은 자연스러운 한 문장, 흔한 문구와 정답 노출 없음, 핵심 뒤쪽 1/3 공개, 본문 한두 줄, 사진과 장면 일치, 중복·잘림·겹침·계정 이름표 없음을 확인."+(f" 단, 이 캐러셀은 칼카피 템플릿이라 모든 장 왼쪽 위의 내 계정 이름표 '{label}'는 정상 디자인이므로 문제로 보지 않는다(다른 계정 이름·로고는 여전히 보류)." if label else "")+(" 이 캐러셀은 사진 없이 단색 바탕에 글만 있는 '글 카드' 디자인이므로 사진이 없는 것은 정상이다. 사진 관련 항목은 보지 말고 글이 잘리거나 겹치지 않고 읽히는지와 내용 흐름만 확인한다. photos는 빈 배열." if text_card else "")+" 읽지 못하면 inspected=false. 내용·배치 오류는 보류. 사진만 교체해 해결 가능한 경우에만 photos_only=true와 photos에 해당 장 번호(1부터)와 구체적 이유를 기입. 통과 시 photos는 빈 배열. 대본 수정 금지.",
+    prompt=dict(task="AI 최종 화면 확인. 시트 전체를 직접 열고 순서·연결·인과·계정 주제, 표지 세 줄을 이은 자연스러운 한 문장, 흔한 문구와 정답 노출 없음, 핵심 뒤쪽 1/3 공개, 본문 한두 줄, 사진과 장면 일치, 중복·잘림·겹침·계정 이름표 없음을 확인."+(f" 단, 이 캐러셀은 칼카피 템플릿이라 모든 장 왼쪽 위의 내 계정 이름표 '{label}'는 정상 디자인이므로 문제로 보지 않는다(다른 계정 이름·로고는 여전히 보류)." if label else "")+(" 이 캐러셀은 사진 없이 단색 바탕에 글만 있는 '글 카드' 디자인이므로 사진이 없는 것은 정상이다. 사진 관련 항목은 보지 말고 글이 잘리거나 겹치지 않고 읽히는지와 내용 흐름만 확인한다. photos는 빈 배열." if text_card else "")+(f" {', '.join(str(k+1) for k in plain_cards)}번 장은 맞는 실제 사진을 찾지 못해 사진 없이 글만 넣은 장이다. 사진이 없는 것은 정상으로 보고, 그 장의 글이 잘 읽히는지만 확인한다. 이 장 번호는 photos에 넣지 않는다." if plain_cards else "")+" 읽지 못하면 inspected=false. 내용·배치 오류는 보류. 사진만 교체해 해결 가능한 경우에만 photos_only=true와 photos에 해당 장 번호(1부터)와 구체적 이유를 기입. 통과 시 photos는 빈 배열. 대본 수정 금지.",
         account_topic=topic,script=texts,reveal_start=len(texts)*2//3+1,
         schema=dict(inspected=False,passed=False,reason="",photos_only=False,photos=[dict(number=1,reason="")]))
     from core import subject_check
@@ -86,6 +86,11 @@ def confirm(folder,files,texts,topic,images,review,rows=None,label="",text_card=
     if hashes()!=snapshot:raise ValueError("최종 검수 중 카드가 변경되었습니다.")
     reason=str(result.get("reason") or "").strip()
     errors=result.get("photos")
+    if plain_cards and isinstance(errors,list):
+        # 사진 없이 만든 글 카드 장은 사진 교체 대상이 아니다.
+        errors=[x for x in errors if not (isinstance(x,dict) and type(x.get("number"))==int and x["number"]-1 in plain_cards)]
+        if not errors and result.get("photos_only") is True and result.get("passed") is False:
+            result=dict(result,passed=True,photos_only=False,photos=[])
     if result.get('inspected') is not True or not reason or not isinstance(errors,list):
         raise ValueError("전체 시트 확인 근거가 부족합니다. "+reason)
     if result.get("passed") is False and result.get("photos_only") is True and errors:

@@ -809,6 +809,26 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_real_person_photo_rules(tmp: Path) -> None:
+    """연예인 사진: 이름(한글·영문)만 있는 기사 사진 설명도 통과, 못 찾으면 멈추지 않고 그 장만 글 카드."""
+    from core import subject_check as sc
+    src = "SBS 인기가요 : 체포하겠어 - 아일릿 (ILLIT) | SBS 261206 방송"
+    check(sc.alias_of(src, "아일릿") == "ILLIT", "원문 괄호 속 영문 이름을 같은 사람으로 기억", sc.alias_of(src, "아일릿"))
+    scope = dict(kind="portrait", subject="아일릿", term="체포하겠어", alias="ILLIT")
+    u = "https://news.example.com/a.jpg"
+    check(sc.caption_ok(scope, u, "그룹 아일릿이 SBS 인기가요에서 무대를 선보이고 있다"), "곡 제목 없이 이름만 있는 흔한 기사 사진 설명도 통과")
+    check(sc.caption_ok(scope, u, "ILLIT 원희 인기가요 출근길"), "영문 이름만 있는 사진 설명도 통과")
+    check(not sc.caption_ok(scope, u, "그룹 뉴진스 무대") and not sc.caption_ok(scope, "https://pixabay.com/x.jpg", "아일릿"),
+          "다른 가수·무료 사진 사이트 사진은 여전히 거절")
+    check(sc.same_person("ILLIT", scope) and not sc.same_person("뉴진스", scope), "AI가 영문 이름으로 답해도 같은 사람으로 인정")
+    src4 = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "four_pack.py").read_text(encoding="utf8")
+    check('r["no_photo"]=True' in src4 and "이 장은 글 카드로 만듭니다" in src4 and '"로그인"' in src4,
+          "사진을 끝내 못 찾으면 작업을 멈추지 않고 그 장만 글 카드(로그인·한도 문제는 그대로 알림)")
+    rows = [dict(scope=dict(kind="portrait", subject="아일릿", number=1, story="s", line=sc.digest("t")), text="t", person="아일릿 | 체포하겠어", no_photo=True, image="x")]
+    sc.validate(rows)
+    check(True, "글 카드로 바꾼 장은 사진 출처 확인에서 빠짐")
+
+
 def test_text_card_design(tmp: Path) -> None:
     """사진 없는 '글 카드' 칼카피 모양: 사진 찾기를 건너뛰고, 단색 바탕이어도 검수에서 떨어지지 않음."""
     import app_paths
@@ -935,7 +955,7 @@ def test_kalcopy_channels(tmp: Path) -> None:
                 p = tmp / f"card{n}.png"
                 Image.new("RGB", (1080, 1350), (n * 20, 90, 120)).save(p)
                 cards.append(p)
-            saved_unique, card_check.unique = card_check.unique, lambda files, plain=False: None  # 사진 검사는 다른 테스트에서 확인
+            saved_unique, card_check.unique = card_check.unique, lambda files, **k: None  # 사진 검사는 다른 테스트에서 확인
             try:
                 card_check.confirm(tmp, cards, ["a"] * 9, "", None, review, label="my_account")
             finally:
@@ -1100,7 +1120,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

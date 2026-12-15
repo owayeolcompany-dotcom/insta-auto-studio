@@ -90,6 +90,14 @@ def video_check(work,out,rows,key,source,ident):
 
 WORKERS=3  # 캐러셀 사진을 동시에 찾고 검수하는 장 수(내려받기 간격은 stock_video가 전체 기준으로 지킨다)
 
+def plain_card(work,j,color):
+    """사진 없는 장의 바탕 파일. 장마다 파일이 달라야 중복 검사에 걸리지 않는다."""
+    from PIL import Image
+    path=Path(work)/f"text_card_{j+1:02d}.jpg"
+    im=Image.new("RGB",(480,600),color);im.putpixel((j%480,0),(0,0,0) if color=="white" else (255,255,255));im.save(path,quality=95)
+    return str(path)
+
+
 def make_parallel(make_image,rows,todo,progress):
     """사진 찾기·검수를 WORKERS장씩 동시에 하고, 겹친 사진은 뒤 장만 순서대로 다시 찾는다."""
     from concurrent.futures import ThreadPoolExecutor
@@ -210,16 +218,27 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
         from core import kalcopy_channels
         if i==1 and kalcopy_channels.text_only(r.get("template","")):
             # 글만 있는 모양: 사진을 찾지 않는다(그리는 쪽에서 사진을 쓰지 않음). 장마다 다른 빈 바탕 파일만 둔다.
-            from PIL import Image
-            path=work/f"text_card_{j+1:02d}.jpg"
-            im=Image.new("RGB",(480,600),"white");im.putpixel((j%480,0),(0,0,0));im.save(path,quality=95)
-            r.update(image=str(path),reason="글 카드 디자인(사진 없음)",evidence="")
+            r.update(image=plain_card(work,j,"white"),reason="글 카드 디자인(사진 없음)",evidence="")
             r['signature']=e.signature(i,r);save()
             return True
         progress(f'{j+1}/{len(rows)} 이미지 '+("출력 검수 반영 · 재제작" if feedback else "제작 및 대조"))
         if r.get("scope") or i!=1 or (i==1 and (feedback or draft["mode"]=="05")):
             r["skip_hashes"]=list({e.digest(x["image"])[:16] for x in rows if x.get("image")}|set(r.get("skip_hashes",[])))
-        if i==1:path,why,ev=policy.picture(work,r,medium,feedback,budgets[j],draft["mode"],True)
+        if i==1:
+            try:
+                path,why,ev=policy.picture(work,r,medium,feedback,budgets[j],draft["mode"],True)
+                r.pop("no_photo",None)
+            except ValueError as exc:
+                msg=str(exc)
+                # 로그인·사용 한도·권한 문제는 그대로 알린다. 사진만 못 찾은 경우에는 멈추지 않고 이 장을 글 카드로 만든다.
+                if any(x in msg for x in ("로그인","사용 한도","권한","문구 변경","캐릭터")):raise
+                progress(f'{j+1}/{len(rows)} 맞는 실제 사진을 못 찾아 이 장은 글 카드로 만듭니다')
+                path,why,ev=plain_card(work,j,"#1F2A44"),"사진 못 찾음 → 글 카드 · "+msg[:200],""
+                r["no_photo"]=True
+                budgets[j][0]=0
+            r.update(image=path,reason=why,evidence=ev)
+            r['signature']=e.signature(i,r);save()
+            return True
         else:path,why,ev=e.picture(work,i,r,medium+brief,feedback=feedback,budget=budgets[j])
         r.update(image=path,reason=why,evidence=ev)
         r['signature']=e.signature(i,r);save()
@@ -230,7 +249,7 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
         e.render(i,rows[0],ref).save(target,quality=95,subsampling=0)
         if i==1:
             from core.card_check import unique
-            unique([rows[0]["image"]])
+            if not rows[0].get("no_photo"):unique([rows[0]["image"]])
             draft["preview_stamp"]=stamp(rows[:1],key,source)+hashlib.sha256(json.dumps(rows,sort_keys=True).encode()).hexdigest()
         return (draft,rows,brief,budgets)
     todo=list(range(int(bool(prepared)),len(rows)))
