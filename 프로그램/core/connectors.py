@@ -765,7 +765,7 @@ def resolve_role_ai(role="writer"):
     exe = find_cli_executable(name, cfg.get("cli_path",""))
     if not exe:
         return "", "", "", ai_session.LABEL+" CLI 경로 확인 필요"
-    return name+"_cli", str(exe), cfg.get("model",""), ai_session.LABEL+" 단독"
+    return name+"_cli", str(exe), cfg.get("model",""), ai_session.MODE
 
 def resolve_role_ai_candidates(role="writer"):
     current=resolve_role_ai(role)

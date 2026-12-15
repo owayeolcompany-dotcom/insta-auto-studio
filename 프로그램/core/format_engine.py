@@ -202,15 +202,15 @@ def _picture_once(work,i,row,ref,feedback):
             # 기사 사진이 없으면(정책·생활 정보처럼 기사에 사진이 없는 소재) 문장 장면에 맞는 무료 실사 사진(Pexels·Pixabay)을 찾는다.
             from core import stock_video
             try:
-                stock=stock_video.find_photo(dest,text,scene=row.get('scene',''),topic=row.get('source_title',''),feedback=feedback,exclude=set(row.get('skip_hashes',[])),korean=not ai_session.PHOTOS)
+                stock=stock_video.find_photo(dest,text,scene=row.get('scene',''),topic=row.get('source_title',''),feedback=feedback,exclude=set(row.get('skip_hashes',[])),korean=ai_session.CAN_DRAW)
             except Exception as exc:
                 dump(dest/'무료사진_건너뜀.json',dict(reason=str(exc)));stock=None
             if stock:return stock
-            if ai_session.PHOTOS:
+            if ai_session.PHOTOS and not ai_session.CAN_DRAW:
                 if not stock_video.available():
                     raise ValueError("일치하는 실제 사진이 없습니다(기사 사진·Openverse 무료 사진 모두 문장과 맞지 않음). 연결·설정 > 무료 사진 키(Pixabay 또는 Pexels)를 넣으면 더 많은 실사 사진에서 찾습니다. 또는 편집기에서 사진을 지정하세요.")
                 raise ValueError("일치하는 실제 사진이 없습니다(기사 사진·무료 실사 사진 모두 문장과 맞지 않음). 편집기에서 사진을 지정하세요.")
-        # Codex: 맞는 실제 사진이 없을 때만 아래에서 실사 사진처럼 새로 만든다.
+        # Codex·같이 쓰기: 맞는 실제 사진이 없을 때만 아래에서 실사 사진처럼 새로 만든다(대충 맞는 사진으로 때우지 않는다).
     if p is None:
         desc=ask(dest,'scene',dict(task='원문을 수정하지 말고 보이는 주체·행동·대상·배경을 이미지 제작용 영어 설명 하나로 작성. 실존 인물 사진이 필요한 경우 이름 반환. 자료 종류를 특정할 수 있는 구체적 시각 단서를 포함한다. 수치나 비율이 핵심이면 원문에 있는 수치·단위와 구별에 꼭 필요한 짧은 표기를 그대로 labels에 순서대로 담고 의미 관계를 분명히 표현한다. 서류가 핵심이면 원문에 있는 문서명·항목명·기입 문구를 labels에 그대로 담고 기입된 부분을 크게 보인다. 제목 없는 빈 서류로 대체하지 않는다. 메뉴 안내는 실제 메뉴명만 넣는다. 나머지 경우 빈 배열. 이전 불합격 사유가 있다면 지적된 부분을 해결하도록 장면을 다시 설계한다. '+stock_rule()+' JSON만 반환.',previous_rejection=feedback,script=text,topic=row.get('source_title',''),layout=FORMATS[i]['name'],style_reference=ref,schema={'scene':'English visual description','person':'','labels':[],'setting':'korea/foreign/none','country':'foreign일 때 영어 나라 이름'}))
         if desc.get('person'):raise ValueError('실제 인물 사진이 필요합니다. 인물 칸에 이름 | 소속을 지정하세요.')

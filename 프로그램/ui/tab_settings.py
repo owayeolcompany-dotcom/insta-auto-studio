@@ -170,6 +170,7 @@ class SettingsTab(QWidget):
         row=QHBoxLayout()
         row.addWidget(QLabel("제작 AI"))
         self.provider=QComboBox()
+        self.provider.addItem("Claude + Codex 같이 쓰기 (추천 · 빠르고 정확)","both")
         self.provider.addItem("Codex 단독","codex")
         self.provider.addItem("Claude 단독","claude")
         row.addWidget(self.provider)
@@ -842,11 +843,12 @@ class SettingsTab(QWidget):
     def _choose_provider(self,*args):
         name=self.provider.currentData()
         for key,box in self.provider_boxes.items():
-            box.setVisible(key==name)
-        self.chk_codex_enabled.setChecked(name=="codex")
-        self.chk_claude_enabled.setChecked(name=="claude")
+            box.setVisible(key==name or name=="both")
+        self.chk_codex_enabled.setChecked(name in ("codex","both"))
+        self.chk_claude_enabled.setChecked(name in ("claude","both"))
         self.chk_claude_prefer_cli.setChecked(True)
-        desc="실제 사진 검색·검수 전용 · 새 그림과 캐릭터 생성 불가" if name=="claude" else "실제 사진 검색·검수 및 새 이미지 생성"
+        desc={"claude":"실제 사진 검색·검수 전용 · 새 그림과 캐릭터 생성 불가",
+              "both":"글·검수는 Claude(빠름), 맞는 실제 사진이 없을 때만 Codex가 사진을 새로 만듦(정확) · 두 구독 모두 로그인 필요"}.get(name,"실제 사진 검색·검수 및 새 이미지 생성")
         self.provider_hint.setText("현재 "+ai_session.LABEL+" · 추천 분류, 대본, 검수 · "+desc)
 
     def collect_connectors_config(self) -> dict[str, Any]:
@@ -951,7 +953,7 @@ class SettingsTab(QWidget):
 
     def on_save_all(self) -> None:
         self.save_all_settings()
-        if ai_session.read() != ai_session.ACTIVE:
+        if ai_session.read() != ai_session.CHOICE:
             # 제작 AI를 바꿨으면 앱을 다시 열어야 적용된다. 사용자가 직접 끄고 켤 필요 없이 바로 다시 시작한다.
             ans = QMessageBox.question(
                 self,

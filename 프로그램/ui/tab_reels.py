@@ -95,7 +95,7 @@ class ReelsTab(QWidget):
         title_box = QVBoxLayout()
         lbl_t = QLabel("🎬  위로 · 좋은 글 릴스 제작 (9:16 세로 · 1분 미만)")
         lbl_t.setStyleSheet("font-size: 18px; font-weight: bold; color: #0F172A;")
-        lbl_s=QLabel(ai_session.LABEL+" 단독 · 대본·이미지 검수  ·  소리 없이 저장한 뒤 인스타그램에서 음악을 추가할 수 있어요.")
+        lbl_s=QLabel(ai_session.MODE+" · 대본·이미지 검수  ·  소리 없이 저장한 뒤 인스타그램에서 음악을 추가할 수 있어요.")
         lbl_s.setStyleSheet("font-size:12px;color:#475569")
         lbl_s.setWordWrap(True)
         lbl_tts=QLabel()

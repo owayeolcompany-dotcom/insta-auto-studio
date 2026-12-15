@@ -57,6 +57,33 @@ def test_endings() -> None:
 
 
 # ── 2. 표지 줄바꿈·강조어 ──────────────────────────────────────────
+def test_hybrid_mode(tmp: Path) -> None:
+    """같이 쓰기: 글·검수는 Claude, 맞는 사진이 없을 때만 Codex가 새로 만든다(대충 맞는 사진으로 때우지 않음)."""
+    import importlib, app_paths
+    from core import studio_ai, comfort_reels as cr
+    old_dir = app_paths.CONFIG_DIR
+    saved = {k: getattr(studio_ai, k) for k in ("CHOICE", "HYBRID", "ACTIVE", "LABEL", "PHOTOS", "CAN_DRAW", "MODE")}
+    try:
+        app_paths.CONFIG_DIR = tmp / "hybridcfg"
+        studio_ai.save("both")
+        importlib.reload(studio_ai)
+        check(studio_ai.HYBRID and studio_ai.ACTIVE == "claude" and studio_ai.PHOTOS and studio_ai.CAN_DRAW
+              and studio_ai.MODE == "Claude + Codex 같이 쓰기",
+              "같이 쓰기 모드: 글·검수는 Claude, 사진 새로 만들기는 Codex", studio_ai.MODE)
+        old_exe = cr.get_codex_exe
+        cr.get_codex_exe = lambda: (_ for _ in ()).throw(RuntimeError("codex 없음(시험)"))
+        ok, _, err = cr._run_codex("x", tmp, image_target=tmp / "a.png")
+        cr.get_codex_exe = old_exe
+        check("Claude 단독" not in err, "같이 쓰기에서는 Codex 사진 만들기가 막히지 않음", err[:40])
+        src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "format_engine.py").read_text(encoding="utf8")
+        check("korean=ai_session.CAN_DRAW" in src and "if ai_session.PHOTOS and not ai_session.CAN_DRAW:" in src,
+              "같이 쓰기: 무료 사진은 엄격 검수만 통과한 것만, 없으면 Codex로 새로 만듦")
+    finally:
+        app_paths.CONFIG_DIR = old_dir
+        for k, v in saved.items():
+            setattr(studio_ai, k, v)
+
+
 def test_restart_on_ai_change(tmp: Path) -> None:
     """제작 AI를 바꿔 저장하면 다시 시작을 묻고, 예를 누르면 프로그램을 다시 실행한다."""
     from ui import tab_settings as ts
@@ -121,7 +148,7 @@ def test_korean_photos(tmp: Path) -> None:
         ip.search_pexels, ip.search_unsplash, ip.search_pixabay = old2
     src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "format_engine.py").read_text(encoding="utf8")
     check(fe.place({"setting": "korea"}).startswith(". Set in South Korea") and "Japan" in fe.place({"setting": "foreign", "country": "Japan"})
-          and fe.place({"setting": "none"}) == "" and "korean=not ai_session.PHOTOS" in src,
+          and fe.place({"setting": "none"}) == "" and "korean=ai_session.CAN_DRAW" in src,
           "새로 만드는 사진의 인물·배경은 대본 근거로(한국 이야기=한국, 외국 이야기=그 나라, 아니면 지정 안 함)")
     calls2 = []
     old3 = (sv.make_query, sv.keys, sv.korean_first, ip.search_openverse)
@@ -323,7 +350,9 @@ def test_photo_query(tmp: Path) -> None:
         return {}
 
     old = (studio_ai.PHOTOS, e.ai_session.PHOTOS, ip.select_images_for_slides)
+    draw = e.ai_session.CAN_DRAW
     e.ai_session.PHOTOS = True
+    e.ai_session.CAN_DRAW = False  # Claude 단독
     ip.select_images_for_slides = fake_select
     try:
         e._picture_once(tmp, 1, dict(text="그런데 지원금이 줄어들면", person="", source_title="고용보험 기준 변경", source_url="https://news.example/a"), "", "")
@@ -331,6 +360,7 @@ def test_photo_query(tmp: Path) -> None:
         pass
     finally:
         e.ai_session.PHOTOS = old[1]
+        e.ai_session.CAN_DRAW = draw
         ip.select_images_for_slides = old[2]
     check(seen.get("topic_title") == "고용보험 기준 변경" and seen.get("source_link") == "https://news.example/a",
           "사진 검색은 대본 한 줄이 아니라 소재 제목·원문 링크로", str(seen))
@@ -868,6 +898,8 @@ def test_policy_photo_fallback(tmp: Path) -> None:
     try:
         ip.select_images_for_slides = lambda *a, **k: []
         e.ai_session.PHOTOS = True
+        draw = e.ai_session.CAN_DRAW
+        e.ai_session.CAN_DRAW = False  # Claude 단독
         row = dict(text="고용보험 가입 기준이 바뀌면", person="", seconds=4, source_title="고용보험 가입 기준", no_video=True)
         sv.find_photo = lambda work, text, **k: (str(tmp / "p.jpg"), "고용센터 상담 장면 일치", "Pexels · https://www.pexels.com/photo/1")
         got = e._picture_once(tmp, 1, dict(row), "", "")
@@ -888,6 +920,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
             check("근거 누락" not in str(exc), "대본 검수 통과인데 이유 칸만 빈 응답은 멈추지 않음", str(exc)[:80])
     finally:
         ip.select_images_for_slides, sv.find_photo, sv.available, e.ai_session.PHOTOS, e.ask = saved
+        e.ai_session.CAN_DRAW = draw
 
     # 무료 사진 키가 없어도 Openverse(상업적 이용 가능)에서 찾는다
     from core import media_fetcher as mf
@@ -1005,7 +1038,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

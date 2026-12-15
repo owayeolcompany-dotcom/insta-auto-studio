@@ -14,7 +14,7 @@ def read():
             selected = json.loads(selection().read_text("utf-8"))["provider"]
         except (OSError, ValueError, KeyError, TypeError):
             selected = ""  # 파일이 깨져도 앱이 켜지도록 아래 기본값으로 넘어간다
-        if selected in ("codex", "claude"):
+        if selected in ("codex", "claude", "both"):
             return selected
     try:
         cfg = json.loads(app_paths.CONNECTORS_JSON.read_text("utf-8-sig"))
@@ -25,7 +25,7 @@ def read():
     return "codex"
 
 def save(name):
-    if name not in ("codex", "claude"):
+    if name not in ("codex", "claude", "both"):
         raise ValueError(name)
     dest = selection()
     dest.parent.mkdir(exist_ok=True, parents=True)
@@ -33,9 +33,14 @@ def save(name):
     tmp.write_text(json.dumps({"provider": name}), "utf-8")
     os.replace(tmp, dest)
 
-ACTIVE = read()
-LABEL = ACTIVE.title()
-PHOTOS = ACTIVE == "claude"
+CHOICE = read()
+# 같이 쓰기(both): 추천·대본·검수는 Claude, 맞는 실제 사진이 없을 때만 Codex가 사진을 새로 만든다.
+HYBRID = CHOICE == "both"
+ACTIVE = "claude" if HYBRID else CHOICE
+LABEL = "Claude + Codex" if HYBRID else ACTIVE.title()
+PHOTOS = ACTIVE == "claude"  # 글·검수를 Claude가 맡는다(실제 사진 우선)
+CAN_DRAW = ACTIVE == "codex" or HYBRID  # Codex로 사진을 새로 만들 수 있다
+MODE = "Claude + Codex 같이 쓰기" if HYBRID else LABEL + " 단독"
 
 def decide(folder, stage, state, questions):
     from core.format_engine import ask

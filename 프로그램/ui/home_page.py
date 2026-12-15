@@ -380,7 +380,7 @@ class HomePage(QWidget):
             "claude": "클로드 연결됨",
             "gemini": "Gemini 연결됨",
         }
-        self.lbl_ai_val.setText(ai_session.LABEL+" 단독")
+        self.lbl_ai_val.setText(ai_session.MODE)
 
     def set_version_status(self, text: str) -> None:
         self.lbl_ver_val.setText(text)

@@ -196,7 +196,7 @@ class SimpleStudio(QWidget):
         b=button(acts,"새 캐러셀 만들기 →",lambda:self.goto(0));b.setStyleSheet(PRIMARY)
         self.spin=0
         self.clock=QTimer(self);self.clock.setInterval(1000);self.clock.timeout.connect(self.tick)
-        layout.addWidget(label(ai_session.LABEL+" 단독 · 추천 분류, 대본, 검수에 선택한 구독을 사용합니다. "+("소재에 맞는 실제 사진을 찾아 씁니다." if ai_session.PHOTOS else "소재에 맞는 실제 사진을 먼저 찾고, 없을 때만 실사 이미지를 만듭니다.")+" 자동 게시하지 않습니다.","font-size:14px;color:#3d4a6e"))
+        layout.addWidget(label(ai_session.MODE+" · "+("추천·대본·검수는 Claude, 맞는 실제 사진이 없을 때만 Codex가 사진을 새로 만듭니다." if ai_session.HYBRID else "추천 분류, 대본, 검수에 선택한 구독을 사용합니다. "+("소재에 맞는 실제 사진을 찾아 씁니다." if not ai_session.CAN_DRAW else "소재에 맞는 실제 사진을 먼저 찾고, 없을 때만 실사 이미지를 만듭니다."))+" 자동 게시하지 않습니다.","font-size:14px;color:#3d4a6e"))
         self.list.currentCellChanged.connect(self.select)
         self.filter.currentIndexChanged.connect(self.populate)
         self.query.textChanged.connect(self.populate)
@@ -410,7 +410,7 @@ class SimpleStudio(QWidget):
             from core.carousel_policy import profile
             name={"05":"실제 사진 전용"}.get(p.cid,"실제 사진 우선 · 부족하면 "+name)
             if profile().get("broadcast") and p.cid in ("02","03"):name="공식 방송 장면 전용"
-        if ai_session.PHOTOS:name='실제 사진 검색·검수'
+        if not ai_session.CAN_DRAW:name='실제 사진 검색·검수'
         style=' · '.join(filter(None,benchmark.chosen(t.title,i)))
         self.head.setText(t.title+("  ·  계정 기준 "+p.topic if p.topic else ""))
         self.detail.setText("  ·  ".join(filter(None,[name,design,info,style,t.source])))

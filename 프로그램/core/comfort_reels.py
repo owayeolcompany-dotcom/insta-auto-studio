@@ -714,7 +714,7 @@ def _run_codex(
 ) -> tuple[bool, str, str]:
     """코덱스 CLI(ChatGPT 구독 로그인 · API 키 불필요)를 무창·취소 가능 방식으로 실행합니다."""
     try:
-        if ai_session.PHOTOS:
+        if not ai_session.CAN_DRAW:
             return False,"","Claude 단독 모드는 실제 사진을 사용합니다."
         for im in images or []:
             if not im or not Path(im).is_file():
@@ -741,7 +741,7 @@ def _run_codex(
             refs.append(home / "skills/.system/imagegen/SKILL.md")
             guidance = "".join("\n" + f.name + "\n" + f.read_text("utf-8-sig") for f in refs if f.is_file())
             prompt = ("아래는 이 작업에 적용할 로컬 규칙 원문이다. 먼저 읽고 맨 끝의 이미지 생성 요청만 수행하라.\n"
-                      + guidance + "\n[이 앱의 최신 사용자 지정] 제작 AI는 Codex 단독이다. 외부 AI 호출 금지. 이 단계는 확정 문구에 맞는 이미지 한 장만 생성한다.\n[실제 요청]\n" + prompt +
+                      + guidance + "\n[이 앱의 최신 사용자 지정] 이 이미지는 Codex가 만든다. 외부 AI 호출 금지. 이 단계는 확정 문구에 맞는 이미지 한 장만 생성한다.\n[실제 요청]\n" + prompt +
                       "\n이미지 생성에 필요한 자료는 이 요청에 모두 있다. 셸이나 파일 조작 없이 내장 image_gen으로 한 장만 생성하라. "
                       "파일 저장 및 이름 변경은 호출 프로그램이 처리한다. 생성 도구가 반환한 PNG 경로를 그대로 답하라.")
             (cwd / (image_target.name + ".request.txt")).write_text(prompt, encoding="utf8")
