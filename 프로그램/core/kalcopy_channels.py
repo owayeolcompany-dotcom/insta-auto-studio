@@ -211,6 +211,16 @@ def clean_link(text: str) -> str:
     return found[0].rstrip(".,)") if found else ""
 
 
+def clean_account(text: str) -> str:
+    """이름표에 쓸 계정 이름만 남긴다. 링크를 넣으면 프로필 주소에서만 아이디를 꺼내고, 게시물·공유 링크는 버린다."""
+    t = (text or "").strip()
+    if re.search(r"https?://|www\.|\.com/", t):
+        m = re.search(r"instagram\.com/([A-Za-z0-9._]+)/?(?:\?.*)?$", t)
+        t = m.group(1) if m and m.group(1).lower() not in ("share", "p", "reel", "reels", "stories", "explore", "tv") else ""
+    t = t.lstrip("@").strip()
+    return t[:30]
+
+
 # ---------------------------------------------------------------- AI 분석
 def analyze(slot: str, name: str, account: str) -> dict:
     """모은 참고 화면을 AI가 직접 보고 템플릿·패턴만 뽑는다."""
@@ -252,7 +262,7 @@ def analyze(slot: str, name: str, account: str) -> dict:
         schema=schema,
     ), [str(p) for p in refs])
     got = clean_spec(e.lift(got, schema))
-    entry_data = dict(name=(name or "").strip() or slot, account=(account or "").strip(), spec=got,
+    entry_data = dict(name=(name or "").strip() or slot, account=clean_account(account), spec=got,
                       summary=str(got.get("summary") or "")[:120], refs=len(refs))
     save(slot, entry_data)
     return entry_data
@@ -318,7 +328,7 @@ def _fit(im: Image.Image, w: int, h: int) -> Image.Image:
 
 def _pill(canvas: Image.Image, account: str, fp: str, accent) -> Image.Image:
     from core.kalcopy_presets import _font, _overlay_rr, _tl
-    name = (account or "").strip()
+    name = clean_account(account)
     if not name:
         return canvas
     font = _font(fp, 40)
@@ -424,7 +434,7 @@ def label(slot: str, account: str = "") -> str:
     """이 템플릿이 카드에 넣는 내 계정 이름표 글자(없으면 빈 문자열). 최종 검수에서 허용할 이름표."""
     if not is_slot(slot) or not (spec(slot) or {}).get("pill"):
         return ""
-    return (account or entry(slot).get("account", "") or "").strip()
+    return clean_account(account or entry(slot).get("account", "") or "")
 
 
 SAMPLE = [

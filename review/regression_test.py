@@ -437,6 +437,31 @@ def test_layout() -> None:
         check(s.busy.isHidden() and not s.clock.isActive(), "작업이 끝나면 진행 막대 숨김")
         check(s.active == 1 and all(b.isHidden() for k, b in enumerate(s.tabs) if k != 1) and not s.tabs[1].isHidden(),
               "만들기 화면은 캐러셀만 (릴스·단일·스토리 칸 숨김)")
+        # 4단계 화면: 소재 고르기 → 디자인 → 제작 → 완성, 고르면 자동으로 넘어감
+        check(s.steps.count() == 4 and [b.text() for b in s.step_buttons] == ["① 소재·대본", "② 디자인 (칼카피)", "③ 제작", "④ 완성"],
+              "만들기 화면이 ① 소재·대본 ② 디자인 ③ 제작 ④ 완성 4단계", str(s.steps.count()))
+        s.custom = None
+        s.list.setCurrentCell(-1, 0)
+        s.goto(2)
+        check(s.steps.currentIndex() == 0, "소재를 고르지 않으면 다음 단계로 못 넘어감")
+        s.script.setPlainText("주휴수당, 아르바이트도 받을까?\n근로기준법 제55조에 따라 1주 15시간 이상 일하면 주휴수당을 받을 수 있습니다.")
+        s.use_script()
+        check(s.steps.currentIndex() == 1 and s.current() is s.custom and s.current().title.startswith("주휴수당"),
+              "대본을 넣고 [다음] → 디자인 단계로 자동 이동 · 대본을 소재로 사용")
+        s.design_picked("")
+        check(s.steps.currentIndex() == 2 and "주휴수당" in s.head.text(), "기본 디자인을 고르면 제작 단계로 자동 이동", s.head.text()[:40])
+        s.goto(3)
+        check(s.steps.currentIndex() == 2, "완성본이 없으면 완성 단계로 가지 않음")
+        s.goto(0);s.custom = None
+        from core import kalcopy_channels as _kc
+        check(_kc.clean_account("https://www.instagram.com/share/EatIMqSok") == "" and _kc.clean_account("@money_note_kr") == "money_note_kr"
+              and _kc.clean_account("https://www.instagram.com/money_note_kr/") == "money_note_kr",
+              "계정 칸에 게시물 링크를 넣으면 이름표에 링크가 찍히지 않음 (프로필 주소는 아이디만)")
+        box = s.kalcopy
+        box.link.clear();box.account.setText("https://www.instagram.com/share/EatIMqSok");box.save_account()
+        check(box.account.text() == "" and "instagram.com/share" in box.link.text() and "링크 칸" in box.status.text(),
+              "계정 칸의 링크는 링크 칸으로 옮기고 안내", box.status.text()[:40])
+        box.link.clear()
     else:
         check(False, "소재 골라 만들기 화면 찾기")
     texts = [b.text() for b in w.home_page.findChildren(QPushButton)]

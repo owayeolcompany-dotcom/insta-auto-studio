@@ -98,8 +98,10 @@ class KalcopyBox(QFrame):
     """소재 목록 아래 칸: 칼카피 채널 링크/캡처 → 분석 → 미리보기."""
     changed = Signal()
 
-    def __init__(self, bar: FavoriteBar):
+    def __init__(self, bar: FavoriteBar, big: bool = False):
         super().__init__()
+        self.big = big
+        self.pw, self.ph = (600, 320) if big else (270, 144)
         self.bar = bar
         self.job: _Job | None = None
         self.setAcceptDrops(True)
@@ -107,8 +109,11 @@ class KalcopyBox(QFrame):
         self.setStyleSheet("#KalcopyBox{background:white;border:1px solid #c7c3ff;border-radius:10px}")
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 8, 12, 8)
-        self.setMaximumHeight(168)
+        if not big:
+            self.setMaximumHeight(168)
         row.setSpacing(12)
+        if big:  # 단계 화면: 입력 칸 위, 큰 미리보기 아래
+            row.setDirection(QHBoxLayout.Direction.TopToBottom)
         left = QVBoxLayout()
         left.setSpacing(6)
         self.head = QLabel("")
@@ -148,9 +153,9 @@ class KalcopyBox(QFrame):
         row.addLayout(left, 1)
         self.preview = QLabel("")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setFixedSize(270, 144)
+        self.preview.setFixedSize(self.pw, self.ph)
         self.preview.setStyleSheet("background:#f1f4fb;border-radius:8px;color:#7b86a6")
-        row.addWidget(self.preview)
+        row.addWidget(self.preview, 0, Qt.AlignmentFlag.AlignHCenter)
         bar.picked.connect(lambda _k: self.refresh())
         self.refresh()
 
@@ -170,9 +175,9 @@ class KalcopyBox(QFrame):
         self.btn_clear.setEnabled(idle and (kc.is_slot(slot) or bool(kc.ref_images(slot))))
         if kc.is_slot(slot):
             if idle and not self.status.text().startswith(("✔", "확인 필요")):
-                self.status.setText(f"즐겨찾기 {n} · " + (e.get("summary") or "분석 완료") + " · [캐러셀 만들기]를 누르면 이 템플릿으로 만듭니다.")
+                self.status.setText(f"즐겨찾기 {n} · " + (e.get("summary") or "분석 완료") + " · [이 디자인으로 다음 →]을 누르면 이 템플릿으로 만듭니다.")
             try:
-                self.preview.setPixmap(_pixmap(kc.preview(slot, self.account.text().strip(), width=88), 270))
+                self.preview.setPixmap(_pixmap(kc.preview(slot, self.account.text().strip(), width=200 if self.big else 88), self.pw))
             except Exception as exc:
                 self.preview.setText(f"미리보기 실패\n{exc}")
         else:
@@ -184,6 +189,15 @@ class KalcopyBox(QFrame):
             self.preview.setText("분석하면 이 템플릿으로 그린\n미리보기 3장이 여기에 나옵니다.")
 
     def save_account(self):
+        text = self.account.text().strip()
+        name = kc.clean_account(text)
+        if name != text:
+            url = kc.clean_link(text)
+            if url and not self.link.text().strip() and name == "":
+                self.link.setText(url)  # 링크를 계정 칸에 넣었으면 링크 칸으로 옮겨 준다
+            self.account.setText(name)
+            self.status.setText("확인 필요 · 계정 칸에는 계정 이름만 넣어 주세요 (예: money_note_kr). "
+                                "게시물 링크는 위 링크 칸에 넣어 주세요.")
         slot = self.slot()
         e = kc.entry(slot)
         if e.get("spec") and e.get("account", "") != self.account.text().strip():
@@ -229,6 +243,7 @@ class KalcopyBox(QFrame):
             return
         if url and kc.is_slot(slot):
             kc.clear(slot)  # 예전 채널 화면과 섞이지 않게
+        self.save_account()
         account = self.account.text().strip()
         host = url.split("/")[2] if url else ""
         name = ("인스타 채널" if "instagram" in host else host.replace("www.", "")) or "캡처 채널"
@@ -256,7 +271,7 @@ class KalcopyBox(QFrame):
             refs = len(kc.ref_images(slot))
             more = " (참고 화면이 적어 대략 분석했습니다. 본문 캡처를 더 넣고 다시 분석하면 더 정확합니다)" if refs < 3 else ""
             self.status.setText("✔ 분석 완료 · 즐겨찾기 " + str(kc.SLOTS.index(slot) + 1) + "에 저장 · "
-                                + (job.result.get("summary") or "") + more + " · 이제 [캐러셀 만들기]를 누르세요.")
+                                + (job.result.get("summary") or "") + more + " · [이 디자인으로 다음 →]을 누르세요.")
         job.deleteLater()
         self.after_change()
 
