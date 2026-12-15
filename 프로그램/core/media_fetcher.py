@@ -1044,12 +1044,15 @@ def fetch_source_rich_context(url: str, timeout: int = 5) -> str:
                 parts.append(html.unescape(mt.group(1)).strip())
             md = re.search(r'"shortDescription":"((?:[^"\\]|\\.)*)"', text)
             if md:
-                desc = md.group(1).encode("utf-8").decode("unicode_escape", errors="ignore")
+                try:
+                    desc = json.loads('"' + md.group(1) + '"')  # 한글이 깨지지 않게 JSON 문자열로 푼다
+                except Exception:
+                    desc = md.group(1)
                 desc = re.sub(r"https?://\S+", "", desc)
                 desc = re.sub(r"\s+", " ", desc).strip()
                 if desc:
-                    parts.append(desc[:360])
-            return " | ".join(p for p in parts if p)[:500]
+                    parts.append(desc[:1500])  # 플레이리스트 곡 목록이 잘리지 않게 넉넉히
+            return " | ".join(p for p in parts if p)[:1700]
         except Exception:
             return ""
 

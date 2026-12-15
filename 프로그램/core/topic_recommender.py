@@ -1289,6 +1289,18 @@ def search_topics(
         results.append(rec)
 
     if use_network:
+        # 유튜브 검색(가장 느림)을 먼저 따로 시작해 두고, 그동안 뉴스를 찾는다. 둘을 차례로 하면 기다림이 두 배가 된다.
+        from concurrent.futures import ThreadPoolExecutor
+        def _yt_search():
+            rows: list[dict[str, str]] = []
+            if youtube_api_key:
+                rows = _search_youtube_api(clean_query, youtube_api_key, timeout=timeout, limit=16)
+            if not rows:
+                rows = _search_youtube_ytdlp(clean_query, timeout=15, limit=16)
+            return rows
+        _pool = ThreadPoolExecutor(1)
+        yt_future = _pool.submit(_yt_search) if want_yt else None
+        _pool.shutdown(wait=False)
         # 1) 뉴스·이슈 (Google News Korea 검색 RSS)
         if want_news:
             rss_url = RSS_SEARCH_URL.format(query=urllib.parse.quote(clean_query))
@@ -1310,11 +1322,10 @@ def search_topics(
 
         # 2) 유튜브 영상 (API 키 우선, 미설정/실패 시 yt-dlp 무창 조회)
         if want_yt:
-            yt_rows: list[dict[str, str]] = []
-            if youtube_api_key:
-                yt_rows = _search_youtube_api(clean_query, youtube_api_key, timeout=timeout, limit=16)
-            if not yt_rows:
-                yt_rows = _search_youtube_ytdlp(clean_query, timeout=15, limit=16)
+            try:
+                yt_rows = yt_future.result(timeout=25) if yt_future else []
+            except Exception:
+                yt_rows = []
             collected_count += len(yt_rows)
             if yt_rows:
                 source_counts.append(f"유튜브 {len(yt_rows)}건")

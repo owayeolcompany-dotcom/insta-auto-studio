@@ -98,6 +98,10 @@ def enrich(source,folder):
     path=folder/'source.json'
     if path.exists():path=folder/f'source_{uuid.uuid4().hex}.json'
     path.write_text(json.dumps(dict(original_url=url,**(record or {})),ensure_ascii=False,indent=2),'utf8')
+    if (not record or not record['context']) and (media.extract_youtube_video_id(url) or urlsplit(url).hostname in ('youtube.com','www.youtube.com','m.youtube.com','youtu.be','music.youtube.com')):
+        # 유튜브 영상(플레이리스트·무대 영상 등)은 기사 본문이 필요 없다. 설명을 못 읽어도 제목으로 만든다.
+        return (source.replace(url,'').strip()+'\n유튜브 영상 소재 · 영상 설명을 읽지 못해 제목 기준으로 작성. '
+                '노래 모음(플레이리스트)이면 이 가수의 실제로 발표된 곡만, 곡 제목을 정확히 쓴다. 확실하지 않은 곡·발매일·순위는 쓰지 않는다.\n출처 영상: '+url)
     if not record or not record['context']:
         remaining=source.replace(url,'').strip().splitlines()[1:]
         if sum(len(s) for s in remaining if not s.startswith(('Google News','출처:')))>=120:

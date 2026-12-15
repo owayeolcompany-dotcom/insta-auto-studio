@@ -809,6 +809,20 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_playlist_youtube_source(tmp: Path) -> None:
+    """유튜브 플레이리스트 소재: 기사 본문이 없어도 멈추지 않고 제목으로 만든다. 검색은 뉴스·유튜브 동시에."""
+    from core import article_context as ac, media_fetcher as mf
+    saved = mf.fetch_source_rich_context
+    mf.fetch_source_rich_context = lambda *a, **k: ""
+    try:
+        out = ac.enrich("Playlist | 에스파(aespa) 노래 모음 https://www.youtube.com/watch?v=abcdefghijk", tmp)
+    finally:
+        mf.fetch_source_rich_context = saved
+    check("에스파" in out and "실제로 발표된 곡만" in out and "기사 본문" not in out, "플레이리스트 영상은 기사 본문 없이 제목으로 진행")
+    src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "topic_recommender.py").read_text(encoding="utf8")
+    check("yt_future = _pool.submit(_yt_search)" in src, "소재 검색: 유튜브를 뉴스와 동시에 찾아 기다림을 줄임")
+
+
 def test_real_person_photo_rules(tmp: Path) -> None:
     """연예인 사진: 이름(한글·영문)만 있는 기사 사진 설명도 통과, 못 찾으면 멈추지 않고 그 장만 글 카드."""
     from core import subject_check as sc
@@ -1120,7 +1134,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:
