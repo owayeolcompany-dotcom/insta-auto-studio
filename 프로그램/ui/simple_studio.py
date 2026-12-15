@@ -18,7 +18,17 @@ SIZES=('16초 · 무음','12장','1장','3장')
 PURPOSE=('공감 · 시연','비교 · 절차','사진 · 한 문장','알림 · 참여')
 # 정보 전달용이라 실제 모습을 보여 주는 실사만 쓴다(그림체 선택지 없음).
 MEDIA={'실사':'Realistic editorial photograph, no illustration. '}
-TEMPLATES={'default':'기본 디자인','senior':'큰 글씨 정보형','magazine':'매거진 포토','dark_rank':'랭킹형','story':'스토리 컷 분할'}
+BASE_TEMPLATES={'default':'기본 디자인','senior':'큰 글씨 정보형','magazine':'매거진 포토','dark_rank':'랭킹형','story':'스토리 컷 분할'}
+class _Templates(dict):
+    """기본 디자인 + 칼카피 채널 즐겨찾기(분석이 끝난 칸)를 그때그때 합쳐서 보여 준다."""
+    def _all(self):
+        from core import kalcopy_channels
+        return {**BASE_TEMPLATES,**kalcopy_channels.names()}
+    def __contains__(self,k):return k in self._all()
+    def __getitem__(self,k):return self._all()[k]
+    def items(self):return self._all().items()
+    def get(self,k,d=None):return self._all().get(k,d)
+TEMPLATES=_Templates()
 PRIMARY="QPushButton{background:#5046df;color:white;border:0;border-radius:8px;padding:11px 19px;font-weight:bold} QPushButton:hover{background:#3932b8} QPushButton:disabled{background:#a2acc9}"
 def line(layout):
     row=QHBoxLayout();row.setSpacing(8);layout.addLayout(row);return row
@@ -67,18 +77,20 @@ class SimpleStudio(QWidget):
         self.active=1;self.rows=[]
         layout=QVBoxLayout(self);layout.setContentsMargins(12,8,12,8);layout.setSpacing(9)
         top=line(layout)
-        top.addWidget(label("어떤 게시물을 만들까요?","font-size:20px;font-weight:bold;color:#192448"),1)
+        top.addWidget(label("어떤 캐러셀을 만들까요?","font-size:20px;font-weight:bold;color:#192448"),1)
         button(top,"분야별 분석",lambda:benchmark.show(self))
-        self.audio=button(top,"위로 릴스 · 음원 / TTS",lambda:self.window().navigate_to("reels"))
+        button(top,"⭐ 칼카피 채널",lambda:self.window().navigate_to("kalcopy"))
         button(top,"중단 카드 이어서",self.resume_cards)
         self.more=button(top,"기존 카드 편집기",lambda:None)
-        layout.addWidget(label("1  만들 형식 고르기","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
+        layout.addWidget(label("1  캐러셀 상태","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
         tabs=line(layout);self.tabs=[]
         for i,name in enumerate(NAMES):
             b=button(tabs,name,lambda k=i:self.switch(k))
             b.setCheckable(True);b.setMinimumHeight(64)
             b.setStyleSheet("QPushButton{border:1px solid #d1d9ee;border-radius:10px;font-size:14px;font-weight:bold;background:white;color:#314269;padding:7px} QPushButton:checked{background:#4b43d7;color:white;border:1px solid #413ace} QPushButton:hover:!checked{background:#eeedff}")
             self.tabs.append(b)
+            # 캐러셀 전문 버전: 릴스·단일 게시물·스토리 칸은 숨긴다.
+            if i!=1:b.hide()
         layout.addWidget(label("2  소재 고르기 · 목록에서 한 줄을 누르세요","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
         row=line(layout)
         self.filter=QComboBox();self.filter.addItems(["모든 분야","예정 정책","정보성","연예인","이슈성","내 계정 주제"])
@@ -113,6 +125,7 @@ class SimpleStudio(QWidget):
         self.pin=button(actions,"계정 기준 설정",self.set_profile)
         self.edit=button(actions,"설정 바꾸기",self.customize)
         self.multi=button(actions,"여러 형식 선택",self.multiple)
+        self.multi.hide()
         actions.addStretch()
         self.preview=button(actions,"첫 장 미리보기",lambda:self.start(self.active,True))
         self.create=button(actions,"만들기",lambda:self.start(self.active,False))
@@ -230,7 +243,6 @@ class SimpleStudio(QWidget):
         # 분류가 끝난 뒤 '이 형식 추천'만 남기면 목록이 갑자기 줄어 보인다. 추천을 먼저, 나머지 후보는 아래에 계속 보여 준다.
         self.rows=preferred+additional
         self.pin.setVisible(self.active==1)
-        self.audio.setVisible(self.active==0)
         self.list.blockSignals(True);self.list.setRowCount(0)
         current=0
         for n,t in enumerate(self.rows):
@@ -270,6 +282,9 @@ class SimpleStudio(QWidget):
         if pinned.get("media"):media=pinned["media"]
         if ai_session.PHOTOS:media="실사"
         key=cs.choose('auto' ,t.title,i) if design=='auto' else (design if design in cs.REFS else '')
+        from core import kalcopy_channels
+        if i==1 and kalcopy_channels.is_slot(design) and (t.title,i) not in self.settings:
+            count=max(9,min(20,int(kalcopy_channels.spec(design).get('slides') or count)))  # 칼카피 채널의 보통 장 수(캐러셀 규칙 9~20장 안으로)
         return Plan(i,source(t),key,MEDIA.get(media,media),design if design in TEMPLATES else '',count,getattr(t,'cmd_id','02') if i==1 else '02',pinned.get('topic') or '')
 
     def context(self):

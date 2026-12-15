@@ -50,7 +50,7 @@ def unique(paths):
         seen.append(fp)
     if issues:raise RejectedPhotos(issues)
 
-def confirm(folder,files,texts,topic,images,review,rows=None):
+def confirm(folder,files,texts,topic,images,review,rows=None,label=""):
     from core.format_engine import digest,dump
     from core.carousel_maker import build_contact_sheet
     folder=Path(folder)
@@ -68,7 +68,7 @@ def confirm(folder,files,texts,topic,images,review,rows=None):
     build_contact_sheet(frames).save(sheet,quality=95)
     def hashes():return {p.name:digest(p) for p in [*files,sheet]}
     snapshot=hashes()
-    prompt=dict(task="AI 최종 화면 확인. 시트 전체를 직접 열고 순서·연결·인과·계정 주제, 표지 세 줄을 이은 자연스러운 한 문장, 흔한 문구와 정답 노출 없음, 핵심 뒤쪽 1/3 공개, 본문 한두 줄, 사진과 장면 일치, 중복·잘림·겹침·계정 이름표 없음을 확인. 읽지 못하면 inspected=false. 내용·배치 오류는 보류. 사진만 교체해 해결 가능한 경우에만 photos_only=true와 photos에 해당 장 번호(1부터)와 구체적 이유를 기입. 통과 시 photos는 빈 배열. 대본 수정 금지.",
+    prompt=dict(task="AI 최종 화면 확인. 시트 전체를 직접 열고 순서·연결·인과·계정 주제, 표지 세 줄을 이은 자연스러운 한 문장, 흔한 문구와 정답 노출 없음, 핵심 뒤쪽 1/3 공개, 본문 한두 줄, 사진과 장면 일치, 중복·잘림·겹침·계정 이름표 없음을 확인."+(f" 단, 이 캐러셀은 칼카피 템플릿이라 모든 장 왼쪽 위의 내 계정 이름표 '{label}'는 정상 디자인이므로 문제로 보지 않는다(다른 계정 이름·로고는 여전히 보류)." if label else "")+" 읽지 못하면 inspected=false. 내용·배치 오류는 보류. 사진만 교체해 해결 가능한 경우에만 photos_only=true와 photos에 해당 장 번호(1부터)와 구체적 이유를 기입. 통과 시 photos는 빈 배열. 대본 수정 금지.",
         account_topic=topic,script=texts,reveal_start=len(texts)*2//3+1,
         schema=dict(inspected=False,passed=False,reason="",photos_only=False,photos=[dict(number=1,reason="")]))
     from core import subject_check

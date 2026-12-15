@@ -1331,7 +1331,9 @@ def generate_carousel_folder(cfg: CarouselConfig, out_root: Optional[Path] = Non
         try:
             for attempt in range(3):
                 try:
-                    finish(out_dir,saved_paths,[s.title_or_body for s in cfg.slides],cfg.slides[0].account_topic,[s.image_path for s in cfg.slides],[s.subject_row() for s in cfg.slides])
+                    from core import kalcopy_channels as _kc
+                    finish(out_dir,saved_paths,[s.title_or_body for s in cfg.slides],cfg.slides[0].account_topic,[s.image_path for s in cfg.slides],[s.subject_row() for s in cfg.slides],
+                           label=_kc.label(cfg.kalcopy_template,cfg.account_name))
                     break
                 except RejectedPhotos as exc:
                     if attempt==2:raise

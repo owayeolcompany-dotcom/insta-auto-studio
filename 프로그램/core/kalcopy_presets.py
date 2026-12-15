@@ -480,6 +480,9 @@ def normalize_template_key(value: str) -> str:
     v = (value or "").strip()
     if v in KALCOPY_TEMPLATES:
         return v
+    if v in ("fav1", "fav2", "fav3"):
+        # 칼카피 채널 즐겨찾기 템플릿
+        return v
     for key, label in TEMPLATE_OPTIONS:
         if v == label:
             return key
@@ -1466,5 +1469,8 @@ _RENDERERS = {
 def render_kalcopy_slide(cfg, idx: int, total: int, font_path: str, scale: float, template_key: str) -> Image.Image:
     """칼카피 프리셋 한 장(1080x1350)을 그립니다."""
     key = normalize_template_key(template_key)
+    if key in ("fav1", "fav2", "fav3"):
+        from core import kalcopy_channels
+        return kalcopy_channels.render_slide(cfg, idx, total, font_path, scale, key)
     fn = _RENDERERS[key]
     return fn(cfg, idx, total, font_path, scale)

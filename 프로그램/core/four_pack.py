@@ -122,7 +122,7 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
         brief=cs.brief(key)+e.plush.draft_notes([cast]*count)
         if i==0:brief+="\n무음 릴스 4컷이며 컷당 4초, 두 줄 이내로 한눈에 읽을 길이로 작성. 음성이 없는 구성."
         progress('AI 초안 작성')
-        draft=policy.write(work,source,count,cid,topic,progress=progress) if i==1 else e.write(work,i,source,brief,count)
+        draft=policy.write(work,source,count,cid,topic,progress=progress,style=template) if i==1 else e.write(work,i,source,brief,count)
         if i==0:
             for attempt in range(4):
                 lines=[r['text'] for r in draft['items']]

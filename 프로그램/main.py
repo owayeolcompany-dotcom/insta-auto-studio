@@ -65,11 +65,9 @@ try:
     from ui.home_page import HomePage
     from ui.tab_content import ContentTab
     from ui.content_workspace import ContentWorkspace
-    from ui.tab_formats import FormatTab
     from ui.tab_cookie import CookieTab
     from ui.tab_dashboard import DashboardTab
     from ui.tab_devices import DevicesTab
-    from ui.tab_reels import ReelsTab
     from ui.tab_scheduler import SchedulerTab
     from ui.tab_settings import SettingsTab
     from ui.tab_upload import UploadTab
@@ -114,28 +112,26 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.topic_panel = TopicRecommendationPanel()
         self.tab_content = ContentTab(topic_panel=self.topic_panel)
         self.content_page = self._build_content_page()
-        self.tab_reels = ReelsTab()
-        self.format_tab = FormatTab()
+        # 캐러셀 전문 버전: 릴스·한 소재로 4종 화면은 만들지 않는다(가볍게).
+        from ui.kalcopy_channels import KalcopyChannelsPage
+        self.kalcopy_page = KalcopyChannelsPage()
         self.tab_cookie = CookieTab()
         self.tab_upload = UploadTab()
         self.tab_scheduler = SchedulerTab()
         self.tab_devices = DevicesTab()
         self.tab_dashboard = DashboardTab()
         self.tab_settings = SettingsTab()
-        from ui.four_pack import FourDialog
-        self.four=FourDialog(self)
 
         pages = [
             ("home", self.home_page, False),
             ("content", self.content_page, True),
-            ("reels", self.tab_reels, True),
+            ("kalcopy", self.kalcopy_page, True),
             ("cookie", self.tab_cookie, True),
             ("upload", self.tab_upload, True),
             ("scheduler", self.tab_scheduler, True),
             ("devices", self.tab_devices, True),
             ("dashboard", self.tab_dashboard, True),
             ("settings", self.tab_settings, True),
-            ("formats", self.format_tab, True),
         ]
         for key, widget, wrap_pad in pages:
             page_widget = self._wrap_page(widget) if wrap_pad else widget
@@ -150,7 +146,6 @@ class InstaAutoStudioMainWindow(QMainWindow):
 
         # 3. 페이지·위젯 간 실시간 동기화
         self.wire_content(self.tab_content)
-        self.format_tab.connect_topics(self.topic_panel)
         self.topic_panel.refresh_started.connect(self.home_page.set_refresh_loading)
         self.topic_panel.recommendations_updated.connect(self.home_page.update_topics)
         self.topic_panel.search_finished.connect(self.home_page.update_search_results)
@@ -175,8 +170,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
 
         self.navigate_to("home")
 
-        if "--check-formats" in sys.argv or "--formats" in sys.argv:
-            self.navigate_to("formats")
+        if "--check-formats" in sys.argv:
             return
         # 4. 시작 시 백그라운드 소재 추천 및 업데이트 확인
         app_cfg = load_app_settings()
@@ -211,14 +205,10 @@ class InstaAutoStudioMainWindow(QMainWindow):
             self.statusBar().showMessage("소재 검색 또는 제작 중인 탭이 있습니다. 끝난 뒤 닫아 주세요.")
             event.ignore()
             return
-        if self.format_tab.busy():
-            self.statusBar().showMessage("형식별 제작이 끝나면 창을 닫아 주세요.")
+        if self.kalcopy_page.busy():
+            self.statusBar().showMessage("칼카피 채널 분석이 끝나면 창을 닫아 주세요.")
             event.ignore()
             return
-        try:
-            self.tab_reels.shutdown()
-        except Exception as exc:
-            sys.stderr.write(f"릴스 작업 종료 처리 실패: {exc}\n")
         super().closeEvent(event)
 
     def _build_sidebar(self) -> QFrame:
@@ -267,10 +257,9 @@ class InstaAutoStudioMainWindow(QMainWindow):
         # 작업 순서대로 묶은 메뉴: 만들기 → 올리기 → 관리
         main_nav = [
             (None, [("home", "🏠  홈 · 오늘 할 일")]),
-            ("① 만들기", [
-                ("content", "✨  소재 골라 만들기"),
-                ("formats", "▦  한 소재로 4종"),
-                ("reels", "🎬  위로 릴스"),
+            ("① 캐러셀 만들기", [
+                ("content", "✨  소재 골라 캐러셀 만들기"),
+                ("kalcopy", "⭐  칼카피 채널 (즐겨찾기 3)"),
             ]),
             ("② 올리기", [
                 ("devices", "📱  폰 연결"),
@@ -293,13 +282,6 @@ class InstaAutoStudioMainWindow(QMainWindow):
 
         lay.addStretch(1)
 
-        # 4종 제작 바로가기(진행 중에는 '진행 보기'로 바뀜). 원클릭은 홈 화면에 있음
-        from ui.four_pack import button
-        self.btn_four=button(self,self.pack_context)
-        self.btn_four.setMinimumHeight(38)
-        self.btn_four.setToolTip("지금 보고 있는 소재로 릴스 · 캐러셀 · 단일 게시물 · 스토리를 한 번에 만듭니다")
-        lay.addWidget(self.btn_four)
-        lay.addSpacing(6)
 
         div = QFrame()
         div.setObjectName("SidebarDivider")
@@ -351,7 +333,6 @@ class InstaAutoStudioMainWindow(QMainWindow):
                           ('search_finished',self.home_page.update_search_results)]:
             getattr(old,name).disconnect(slot)
             getattr(self.topic_panel,name).connect(slot)
-        self.format_tab.connect_topics(self.topic_panel)
         if self.topic_panel._cached_recommend_result:
             self.home_page.update_topics(self.topic_panel._cached_recommend_result)
 
@@ -401,9 +382,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
     def pack_context(self):
         page=self.stack.currentWidget()
         if page==self._page_map['content']:return self.content_page.currentWidget().pack_context()
-        if page==self._page_map['formats']:return self.format_tab.pack_context()
         if page==self._page_map['scheduler']:return self.tab_scheduler.pack_context()
-        if page==self._page_map['reels']:return self.tab_reels.pack_context()
         if page==self._page_map['home']:return (self.home_page.ed_home_search.text(),)
         return ('',)
 
@@ -513,20 +492,15 @@ def main() -> int:
 
     win = InstaAutoStudioMainWindow()
     if "--check-formats" in sys.argv:
-        for idx, size in enumerate((4,12,1,3)):
-            win.format_tab.fmt.setCurrentIndex(idx)
-            if len(win.format_tab.rows()) != size:
-                return 7
-        for idx in range(10):
-            win.format_tab.group.setCurrentIndex(idx)
-            if win.format_tab.ref.count()!=11:
-                return 8
+        # 캐러셀 전문 버전 시작 점검: 릴스·4종 화면이 없고, 칼카피 즐겨찾기 3칸이 있어야 한다.
+        if any(k in win._page_map for k in ("reels", "formats")):
+            return 7
+        if len(win.kalcopy_page.slots) != 3:
+            return 8
         # Startup checks run in QThreads, so normal event processing must continue until close.
         win.show()
         QTimer.singleShot(200, win.close)
         return app.exec()
-    if "--formats" in sys.argv:
-        win.navigate_to("formats")
     win.show()
     return app.exec()
 

@@ -57,6 +57,36 @@ def test_endings() -> None:
 
 
 # ── 2. 표지 줄바꿈·강조어 ──────────────────────────────────────────
+def test_soft_style() -> None:
+    """같은 낱말로 시작하는 장: 수정 중에는 고치게 하고, 마지막 수정에서만 멈추지 않고 넘어간다."""
+    from core import carousel_policy as cp
+    from core import carousel_maker as cm
+    font = korean_font()
+    if not font:
+        check(False, "한국어 글꼴 없음 · 테스트 건너뜀")
+        return
+    cm.find_korean_bold_font = lambda: font
+    rows = json.loads((HERE / "example.json").read_text("utf8"))
+    r = [dict(x) for x in rows]
+    first = r[1]["text"].split()[0]
+    r[2]["text"] = first + " " + r[2]["text"]
+    cp.fit_lines(r)
+    try:
+        cp.blocks(r, 12)
+        strict = ""
+    except ValueError as exc:
+        strict = str(exc)
+    try:
+        cp.blocks(r, 12, soft=True)
+        soft = "ok"
+    except ValueError as exc:
+        soft = str(exc)
+    check("같은 낱말" in strict and "같은 낱말" not in soft, "같은 낱말 시작: 수정 중엔 지적, 마지막엔 멈추지 않음", f"{strict[:40]} | {soft[:40]}")
+    k = [dict(text="①근기법 제60조: 1년 80%\n이상 출근하면 15일 휴가가 생기는데", keyword="유급휴가"), dict(text="퇴사하면 연차 남은 거", keyword="연차")]
+    cp.fix_keywords(k)
+    check([x["keyword"] for x in k] == ["휴가", "연차"], "강조어가 문장에 없으면 문장 속 비슷한 낱말로 자동 교체", str([x["keyword"] for x in k]))
+
+
 def test_cover_keyword() -> None:
     from core import carousel_policy as cp
     from core import carousel_maker as cm
@@ -315,13 +345,19 @@ def test_layout() -> None:
     app = QApplication.instance() or QApplication([])
     w = app_main.InstaAutoStudioMainWindow()
     groups = [x.text() for x in w.findChildren(QLabel) if x.objectName() == "SidebarGroup"]
-    check(groups == ["① 만들기", "② 올리기", "③ 관리"], "사이드바를 만들기 → 올리기 → 관리 순서로 묶음", " / ".join(groups))
+    check(groups == ["① 캐러셀 만들기", "② 올리기", "③ 관리"], "사이드바를 캐러셀 만들기 → 올리기 → 관리 순서로 묶음", " / ".join(groups))
     moved = []
     for key in w._nav_buttons:
         w.navigate_to(key)
         if w.stack.currentWidget() is not w._page_map[key]:
             moved.append(key)
-    check(not moved and len(w._nav_buttons) == 10, "메뉴 10개 모두 해당 화면으로 이동", ",".join(moved))
+    check(not moved and len(w._nav_buttons) == 9, "메뉴 9개 모두 해당 화면으로 이동", ",".join(moved))
+    # 캐러셀 전문 버전: 릴스·4종 화면과 버튼이 없어야 한다.
+    from PySide6.QtWidgets import QPushButton
+    visible = [b.text() for b in w.findChildren(QPushButton) if not b.isHidden()]
+    check("reels" not in w._page_map and "formats" not in w._page_map and not any("4종" in t or "릴스" in t for t in visible),
+          "릴스 · 한 소재로 4종 화면과 버튼 없음", ",".join(t for t in visible if "4종" in t or "릴스" in t))
+    check(len(w.kalcopy_page.slots) == 3, "칼카피 채널 즐겨찾기 3칸")
     # 소재 골라 만들기: 만들기를 누르면 진행 중 표시(움직이는 막대 + 진행 시간)
     import time as _t, types
     from ui.simple_studio import SimpleStudio
@@ -337,9 +373,11 @@ def test_layout() -> None:
         s.jobs.clear()
         s.tick()
         check(s.busy.isHidden() and not s.clock.isActive(), "작업이 끝나면 진행 막대 숨김")
+        check(s.active == 1 and all(b.isHidden() for k, b in enumerate(s.tabs) if k != 1) and not s.tabs[1].isHidden(),
+              "만들기 화면은 캐러셀만 (릴스·단일·스토리 칸 숨김)")
     else:
         check(False, "소재 골라 만들기 화면 찾기")
-    texts = [b.text() for b in w.home_page.findChildren(type(w.btn_four))]
+    texts = [b.text() for b in w.home_page.findChildren(QPushButton)]
     check(any("오늘의 소재로" in t for t in texts) and any("완성 폴더" in t for t in texts) and any("자동 업로드" in t for t in texts),
           "홈 화면에 1 만들기 · 2 확인하기 · 3 올리기 단계 버튼")
     w.close()
@@ -545,6 +583,94 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_kalcopy_channels(tmp: Path) -> None:
+    """칼카피 채널 즐겨찾기: 분석 결과 정리, 저장, 캐러셀 디자인 연결, 미리보기."""
+    import app_paths
+    from core import kalcopy_channels as kc, kalcopy_presets as kp, format_engine as e, carousel_policy as cp
+    from PIL import Image
+    saved = (app_paths.CONFIG_DIR, e.ask)
+    app_paths.CONFIG_DIR = tmp / "config"
+    try:
+        refs = []
+        for n in range(3):
+            p = tmp / f"cap{n}.png"
+            Image.new("RGB", (1080, 1350), (20 * n, 30, 40)).save(p)
+            refs.append(p)
+        check(len(kc.add_images("fav1", refs)) == 3, "캡처 이미지 3장을 즐겨찾기 1에 넣음")
+        asked = {}
+        def fake_ask(work, stage, payload, images=None):
+            asked.update(stage=stage, images=images or [], task=payload["task"])
+            return {"schema": {"layout": "full_photo", "accent": "#ffd400", "align": "center", "keyword": "box", "slides": 99,
+                               "bg": "red", "tone": {"endings": "~했음으로 끝냄"}, "summary": "사진 전체 + 가운데 노란 강조"}}
+        e.ask = fake_ask
+        got = kc.analyze("fav1", "경제 썰", "my_account")
+        sp = got["spec"]
+        check(asked["stage"] == "kalcopy_analyze" and len(asked["images"]) == 3 and "복사" not in asked["task"] or "적지 않는다" in asked["task"],
+              "분석은 캡처 이미지를 AI가 직접 보고, 채널 문구·사진·로고는 적지 않게 지시")
+        check(sp["layout"] == "full_photo" and sp["accent"] == "#FFD400" and sp["align"] == "center" and sp["slides"] == 20 and sp["bg"] == "#000000",
+              "AI 답을 안전한 범위로 정리 (안쪽 schema 읽기 · 잘못된 색은 기본값 · 장 수 상한)", str(sp)[:80])
+        check(kc.names() == {"fav1": "⭐ 칼카피 · 경제 썰"} and kp.normalize_template_key("fav1") == "fav1", "분석한 칸이 캐러셀 디자인 목록에 들어감")
+        kc.use("fav1")
+        from ui import simple_studio as ss
+        fake = type("S", (), dict(current=lambda self: type("T", (), dict(title="t", cmd_id="04"))(), option=lambda self, t, i: (0, "실사", ""), settings={}))()
+        saved_src, ss.source = ss.source, lambda t: "원문"
+        try:
+            pl = ss.SimpleStudio.plan(fake, 1)
+        finally:
+            ss.source = saved_src
+        check(pl.template == "fav1" and pl.key == "" and pl.count == 20, "칼카피 기본 → 제작 계획이 이 템플릿·장 수(9~20 안)로", f"{pl.template} {pl.count}")
+        e.ask = lambda *a, **k: {"slides": 8}
+        kc.analyze("fav1", "경제 썰", "")
+        kc.use("fav1")
+        try:
+            ss.source = lambda t: "원문"
+            pl = ss.SimpleStudio.plan(fake, 1)
+        finally:
+            ss.source = saved_src
+        check(pl.count == 9, "8장짜리 채널도 캐러셀 규칙 최소 9장으로 맞춤", str(pl.count))
+        e.ask = fake_ask
+        kc.analyze("fav1", "경제 썰", "my_account")
+        kc.use("fav1")
+        check(cp.profile().get("design") == "fav1" and kc.current() == "fav1", "[캐러셀 기본으로 쓰기] → 다음 캐러셀부터 이 템플릿")
+        check(kc.writer_hint("fav1")["reference_pattern"]["endings"] == "~했음으로 끝냄", "대본 AI에게 그 채널의 말투 패턴만 전달")
+        from core.carousel_maker import CarouselConfig, SlideSpec, find_korean_bold_font
+        slide = SlideSpec("퇴사일이 기준인지\n확인해야 함", keyword="퇴사일", image_path=str(refs[0]))
+        cfg = CarouselConfig("", "제목", "", "", slides=[slide] * 10, kalcopy_template="fav1")
+        img = kp.render_kalcopy_slide(cfg, 3, 10, find_korean_bold_font(), 1.0, "fav1")
+        check(img.size == (1080, 1350), "칼카피 템플릿으로 캐러셀 한 장을 그림")
+        pv = kc.preview("fav1", width=200)
+        check(pv.width > 600 and pv.height >= 240, "미리보기 3장(표지·본문·본문)")
+        check(kc.label("fav1") == "my_account" and kc.label("fav1", "other") == "other" and kc.label("default", "x") == "",
+              "칼카피 이름표만 최종 검수에서 정상 디자인으로 인정")
+        from core import card_check
+        seen = {}
+        def review(work, stage, payload, images=None):
+            seen["task"] = payload["task"]
+            raise RuntimeError("stop")
+        try:
+            cards = []
+            for n in range(9):
+                p = tmp / f"card{n}.png"
+                Image.new("RGB", (1080, 1350), (n * 20, 90, 120)).save(p)
+                cards.append(p)
+            saved_unique, card_check.unique = card_check.unique, lambda files: None  # 사진 검사는 다른 테스트에서 확인
+            try:
+                card_check.confirm(tmp, cards, ["a"] * 9, "", None, review, label="my_account")
+            finally:
+                card_check.unique = saved_unique
+        except Exception:
+            pass
+        check("my_account" in seen.get("task", ""), "최종 검수 지시에 허용 이름표가 들어감")
+        kc.clear("fav1")
+        check(not kc.is_slot("fav1") and kc.current() == "" and not kc.ref_images("fav1"), "비우기 → 분석·참고 화면·기본 사용 모두 해제")
+        try:
+            kc.collect_link("fav2", "ftp://x")
+            check(False, "잘못된 링크 안내")
+        except ValueError as exc:
+            check("http" in str(exc), "링크가 아니면 안내")
+    finally:
+        app_paths.CONFIG_DIR, e.ask = saved
+
 def test_policy_photo_fallback(tmp: Path) -> None:
     """정책·생활 정보처럼 기사 사진이 없는 소재: Claude 모드에서도 멈추지 않고 무료 실사 사진을 쓴다."""
     from core import format_engine as e, image_pipeline as ip, stock_video as sv, subject_check as sc
@@ -689,7 +815,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

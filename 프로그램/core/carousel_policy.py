@@ -67,12 +67,31 @@ def fit_lines(rows):
             if best:break
         if best:row["text"]="\n".join(best[1])
 
-def blocks(rows,n):
+PARTICLES=sorted(("은","는","이","가","을","를","에","에서","의","도","로","으로","와","과","만","까지","부터","에게","한테","이나","나"),key=len,reverse=True)
+
+def fix_keywords(rows):
+    """강조어가 그 장 문장에 글자 그대로 없으면(AI가 문장만 바꾼 경우) 문장 속 가장 비슷한 낱말로 바꾼다."""
+    for r in rows:
+        t=str(r.get('text') or '');kw=str(r.get('keyword') or '').strip()
+        if kw and kw in t:continue
+        def stem(w):
+            for x in PARTICLES:
+                if w.endswith(x) and len(w)-len(x)>=2:return w[:-len(x)]
+            return w
+        words=[stem(re.sub(r'^[^\w가-힣]+|[^\w가-힣]+$','',w)) for w in t.split()]
+        words=[w for w in words if len(w)>=2 and w in t and re.search('[가-힣]',w)]
+        if words:r['keyword']=max(words,key=lambda w:(len(set(w)&set(kw)),len(w)))
+
+# 마지막 수정에서도 남으면 멈추지 않고 넘어가는 문체 반복 규칙(내용·구조 오류는 그대로 막음)
+SOFT_STYLE=("앞 장과 같은 낱말","바로 앞 장과 같은 끝말")
+
+def blocks(rows,n,soft=False):
     if len(rows)!=n or not 9<=n<=20:raise ValueError(f'표지 포함 {n}장 필요')
     from core.carousel_maker import SlideSpec,check_carousel_rules,continuing_ending,is_final_ending
     texts=[r['text'] for r in rows]
     ok,errors=check_carousel_rules([SlideSpec(t) for t in texts])
-    if not ok:raise ValueError(' / '.join(errors))
+    if soft:errors=[x for x in errors if not any(s in x for s in SOFT_STYLE)]
+    if errors:raise ValueError(' / '.join(errors))
     if len(set(''.join(t.split()) for t in texts))!=n:raise ValueError("같은 문구 반복")
     result=[];part=[]
     for j,r in enumerate(rows):
@@ -111,7 +130,7 @@ def duplicate(title):
     norm=lambda x:re.sub(r'[\W_]+','',x).casefold()
     if norm(title) and any(norm(x)==norm(title) for x in history()):raise ValueError("이미 사용한 소재입니다. 다른 추천을 선택하세요.")
 
-def write(work,source,n=COUNT,cid="02",topic="",progress=None):
+def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
     from core import format_engine as e,four_pack
     work=Path(work)/('editorial_'+uuid.uuid4().hex[:10]);work.mkdir()
     if not source.strip():raise ValueError('선택한 소재가 없습니다.')
@@ -120,6 +139,10 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None):
     topic=profile().get('topic','') or topic
     rules=contract(cid,n,topic)
     from core.carousel_maker import CONTINUING_ENDINGS
+    from core import kalcopy_channels
+    if kalcopy_channels.is_slot(style):
+        # 칼카피 채널: 그 채널의 말투·전개 패턴만 따른다(문구·인물은 가져오지 않음).
+        rules["kalcopy"]=kalcopy_channels.writer_hint(style)
     rules["priority"]+=" 최우선 예외로 모든 장에 소재와 그 장 문장에 맞는 실제 사진(실사)을 쓴다. scene에는 실제로 찍힐 수 있는 사람·장소·사물·현장을 구체적으로 쓴다(도식·아이콘·그래픽 금지)."
     rules["layout"]={
         "cover":"items[0]은 독립된 질문 또는 완성된 한 문장. text에 줄바꿈을 정확히 두 번 넣고 end=true. 본문과 이어 쓰지 않는다.",
@@ -137,10 +160,11 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None):
         e.dump(work/f'대본_{attempt}.json',data)
         if not data.get('items'):raise ValueError(data.get('reason') or '원문 근거 확인 필요')
         rows=[{k:str(r.get(k) or '').strip() for k in ('text','keyword','scene','person')}|{'end':r.get('end') is True} for r in data['items'] if isinstance(r,dict)]
+        fix_keywords(rows)
         fit_lines(rows)
         e.dump(work/f"배치_{attempt}.json",rows)
         try:
-            groups=blocks(rows,n)
+            groups=blocks(rows,n,soft=attempt==3)
             from core.carousel_maker import find_korean_bold_font,_load_font
             font=_load_font(find_korean_bold_font(),40)
             for number,r in enumerate(rows,1):
@@ -177,9 +201,9 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None):
         feedback=dict(rows=rows,issues=issues,groups=groups,locked=sorted(set(range(n))-bad))
     raise ValueError('캐러셀 확인 필요')
 
-def finish(folder,files,texts,topic='',images=None,rows=None):
+def finish(folder,files,texts,topic='',images=None,rows=None,label=''):
     from core import format_engine as e,card_check
-    return card_check.confirm(folder,files,texts,topic,images,e.ask,rows)
+    return card_check.confirm(folder,files,texts,topic,images,e.ask,rows,label=label)
 
 def prepare(work,rows,source,cid):
     """Resolve one candidate set per project, independent of the design."""

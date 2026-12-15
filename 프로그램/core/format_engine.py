@@ -400,7 +400,9 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
         for attempt in range(3):
             progress(f"전체 시트 검수 · {attempt+1}차")
             try:
-                check_set(dest,[dest/f'{k+1:02d}.jpg' for k in range(len(rows))],[r['text'] for r in rows],rows[0].get('account_topic',''),[r['image'] for r in rows],rows)
+                from core import kalcopy_channels
+                check_set(dest,[dest/f'{k+1:02d}.jpg' for k in range(len(rows))],[r['text'] for r in rows],rows[0].get('account_topic',''),[r['image'] for r in rows],rows,
+                          label=kalcopy_channels.label(rows[0].get('template','')))
                 break
             except RejectedPhotos as exc:
                 if not repair or attempt==2:raise

@@ -10,6 +10,12 @@ from core import format_engine as eng
 from ui.channel_picker import ChannelPicker
 
 def button(parent,context,compact=False):
+    """캐러셀 전문 버전: '한 소재로 4종' 기능을 뺐다. 예전 화면 코드가 부르면 보이지 않는 빈 칸만 돌려준다."""
+    from PySide6.QtWidgets import QWidget
+    blank=QWidget(parent);blank.setFixedSize(0,0);blank.hide()
+    return blank
+
+def _old_button(parent,context,compact=False):
     btn=QPushButton("4종 만들기" if compact else "한 소재로 4종 만들기")
     btn.setObjectName("CreateFour")
     btn.setToolTip("릴스 MP4 · 캐러셀 · 단일 게시물 · 스토리")
