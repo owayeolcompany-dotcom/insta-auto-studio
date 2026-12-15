@@ -372,11 +372,29 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
     manifest=dest/'project.json'
     data=json.loads(manifest.read_text(encoding='utf8'))
     review=[]
+    first={}
+    if i==1 and len(rows)>1:
+        # 캐러셀: 장별 대조를 3장씩 동시에 한다. 불합격한 장만 아래에서 순서대로 다시 만든다.
+        from concurrent.futures import ThreadPoolExecutor
+        progress(f'출력 화면 {len(rows)}장 원문 대조 중 · 3장씩 동시에')
+        def one(n):
+            r=rows[n-1]
+            try:return n,check_photo(dest,i,r['text'],dest/f'{n:02d}.jpg',r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope')),None
+            except VisualMismatch as exc:return n,None,exc
+        with ThreadPoolExecutor(3) as pool:
+            first={n:(why,exc) for n,why,exc in pool.map(one,range(1,len(rows)+1))}
     for n,r in enumerate(rows,1):
-        progress(f'{n}/{len(rows)} 출력 화면과 원문 대조 중')
         p=dest/f'{n:02d}.jpg'
+        pending=first.get(n)
+        if not pending:progress(f'{n}/{len(rows)} 출력 화면과 원문 대조 중')
         while True:
             try:
+                if pending and pending[1] is None:
+                    reason=pending[0]
+                    break
+                if pending:
+                    exc0,pending=pending[1],None
+                    raise exc0
                 reason=check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'))
                 break
             except VisualMismatch as exc:

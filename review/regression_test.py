@@ -57,6 +57,52 @@ def test_endings() -> None:
 
 
 # ── 2. 표지 줄바꿈·강조어 ──────────────────────────────────────────
+def test_parallel_photos(tmp: Path) -> None:
+    """사진을 3장씩 동시에 찾고, 겹친 사진은 뒤 장만 다시 찾는다. 내려받기 간격은 전체 기준."""
+    import threading, time
+    from core import four_pack as fp, stock_video as sv
+    from PIL import Image
+    pics = []
+    for n in range(3):
+        p = tmp / f"pp{n}.png"
+        Image.new("RGB", (40, 40), (n * 60, 10, 10)).save(p)
+        pics.append(str(p))
+    rows = [dict(text=str(k)) for k in range(5)]
+    live, peak, calls = [0], [0], []
+    lock = threading.Lock()
+    def make_image(j, feedback=""):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.2)
+        calls.append((j, feedback))
+        # 처음엔 2·3·4장이 앞 장과 같은 사진 → 그 장들만 다시 찾아야 함
+        rows[j]["image"] = pics[2] if feedback else pics[0 if j in (1, 3) else min(j, 1)]
+        with lock:
+            live[0] -= 1
+        return True
+    rows[0]["image"] = pics[1]
+    fp.make_parallel(make_image, rows, [1, 2, 3, 4], lambda m: None)
+    again = [j for j, f in calls if f]
+    check(peak[0] == fp.WORKERS and sorted(again) == [2, 3, 4],
+          "사진 찾기 3장씩 동시에 · 겹친 사진은 뒤 장만 다시", f"동시 {peak[0]} · 재검색 {again}")
+    sv.reset_claims()
+    check(sv.claim("abc") and not sv.claim("abc") and (sv.release("abc") or sv.claim("abc")),
+          "동시에 찾을 때 다른 장이 잡은 사진은 건너뜀(떨어지면 다시 풀어 줌)")
+    sv.reset_claims()
+    t = time.monotonic()
+    ts = []
+    def hit():
+        sv._pace(0.2)
+        ts.append(time.monotonic())
+    th = [threading.Thread(target=hit) for _ in range(3)]
+    [x.start() for x in th]
+    [x.join() for x in th]
+    ts.sort()
+    check(all(b - a >= 0.19 for a, b in zip(ts, ts[1:])), "동시에 찾아도 Pixabay 내려받기 간격은 전체 기준으로 유지",
+          " ".join(f"{x - t:.2f}" for x in ts))
+
+
 def test_soft_style() -> None:
     """같은 낱말로 시작하는 장: 수정 중에는 고치게 하고, 마지막 수정에서만 멈추지 않고 넘어간다."""
     from core import carousel_policy as cp
@@ -840,7 +886,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

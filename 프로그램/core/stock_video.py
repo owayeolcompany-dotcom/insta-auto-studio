@@ -174,6 +174,41 @@ def find_clip(work: Path, text: str, seconds: float, *, scene: str = "", topic: 
 # 같은 소재 안에서 사진 찾기에 성공한 검색어(장마다 사진을 못 찾을 때 다시 씀). 프로그램이 켜져 있는 동안만 기억한다.
 GOOD_QUERIES: dict = {}
 
+import threading as _threading
+_PACE_LOCK = _threading.Lock()
+_PACE_LAST = [0.0]
+
+
+_CLAIMED: set = set()
+
+
+def claim(h: str) -> bool:
+    """여러 장을 동시에 찾을 때 같은 사진을 두 장이 같이 고르지 않게 먼저 잡는다."""
+    with _PACE_LOCK:
+        if h in _CLAIMED:
+            return False
+        _CLAIMED.add(h)
+        return True
+
+
+def release(h: str) -> None:
+    with _PACE_LOCK:
+        _CLAIMED.discard(h)
+
+
+def reset_claims() -> None:
+    with _PACE_LOCK:
+        _CLAIMED.clear()
+
+
+def _pace(gap: float = 1.0) -> None:
+    """여러 장을 동시에 찾아도 Pixabay 내려받기는 전체 기준으로 gap초 간격을 둔다(429 방지)."""
+    with _PACE_LOCK:
+        wait = _PACE_LAST[0] + gap - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _PACE_LAST[0] = time.monotonic()
+
 
 def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedback: str = "",
                exclude: Optional[set] = None, tries: int = 4) -> Optional[tuple[str, str, str]]:
@@ -240,19 +275,29 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
             tried.add(c.url)
             n += 1
             p = dest / f"photo_{n}.jpg"
+            h = ""
             try:
                 if c.source == "Pixabay":
-                    time.sleep(1)  # 연달아 받으면 429로 막히므로 간격을 둔다
+                    _pace(1.0)  # 연달아 받으면 429로 막히므로 간격을 둔다(동시 제작 포함 전체 기준)
                 ok = _download_and_validate_image(c.url, p, set(), timeout=12)
                 if not ok and c.source == "Pixabay":
                     # Pixabay는 연달아 받으면 429(요청 과다)로 막는다. 잠시 쉬고 한 번 더 받는다.
                     time.sleep(3)
+                    _pace(1.0)
                     ok = _download_and_validate_image(c.url, p, set(), timeout=12)
                 if not ok:
                     log[-1].setdefault("rejected", []).append(dict(source=c.source, reason="내려받기 실패 또는 작은 사진"))
                     continue
-                bad = "이미 쓴 사진" if hashlib.sha256(p.read_bytes()).hexdigest()[:16] in seen else quality(p)
+                h = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+                if h in seen:
+                    bad, h = "이미 쓴 사진", ""
+                elif not claim(h):
+                    bad, h = "다른 장이 이미 고른 사진", ""
+                else:
+                    bad = quality(p)
                 if bad:
+                    if h:
+                        release(h)
                     log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=str(bad)[:200]))
                     continue
                 source = f"{c.source} · {c.url}"
@@ -263,6 +308,8 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                 e.dump(dest / "무료사진검색.json", log)
                 return str(p), reason, source
             except Exception as exc:
+                if h:
+                    release(h)
                 feedback = str(exc)[:200]
                 log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=feedback))
                 pool.append((p, f"{c.source} · {c.url}", feedback))

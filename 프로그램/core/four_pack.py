@@ -88,6 +88,30 @@ def video_check(work,out,rows,key,source,ident):
     if result.get('match') is not True or not str(result.get('reason') or '').strip() or h!=e.digest(video) or stamp(rows,key,source)!=ident:
         raise ValueError('릴스 연결 검수 보류 · '+str(result.get('reason','')))
 
+WORKERS=3  # 캐러셀 사진을 동시에 찾고 검수하는 장 수(내려받기 간격은 stock_video가 전체 기준으로 지킨다)
+
+def make_parallel(make_image,rows,todo,progress):
+    """사진 찾기·검수를 WORKERS장씩 동시에 하고, 겹친 사진은 뒤 장만 순서대로 다시 찾는다."""
+    from concurrent.futures import ThreadPoolExecutor
+    from core import format_engine as e
+    from core import stock_video
+    stock_video.reset_claims()
+    for r in rows:  # 이미 있는 사진(첫 장 미리보기 등)은 먼저 잡아 둔다
+        if r.get("image") and Path(r["image"]).is_file():stock_video.claim(e.digest(r["image"])[:16])
+    progress(f"사진 {len(todo)}장 찾는 중 · {WORKERS}장씩 동시에")
+    with ThreadPoolExecutor(WORKERS) as pool:
+        list(pool.map(make_image,todo))  # 한 장이라도 실패하면 그 오류를 그대로 알린다
+    seen=set()
+    for j in range(len(rows)):
+        img=rows[j].get("image")
+        if not img:continue
+        h=e.digest(img)[:16]
+        if h in seen and j in todo:
+            rows[j]["skip_hashes"]=list(seen|set(rows[j].get("skip_hashes",[])))
+            make_image(j,"앞 장과 같은 사진입니다. 다른 사진이 필요합니다.")
+            h=e.digest(rows[j]["image"])[:16]
+        seen.add(h)
+
 def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=False,prepared=None,cid='02',topic=''):
     from core import carousel_policy as policy
     count=count or COUNTS[i]
@@ -174,8 +198,11 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
         elif cast:brief=cs.brief(key)
         from core.benchmark import image_guide
         if i!=1:brief+=image_guide(source,i)
+    import threading
+    save_lock=threading.Lock()
     def save():
-        e.dump(work/'작업.json',dict(format=i,source=source,rows=rows,reference=ref,caption=draft['caption']))
+        with save_lock:
+            e.dump(work/'작업.json',dict(format=i,source=source,rows=rows,reference=ref,caption=draft['caption']))
     save()
     def make_image(j,feedback=""):
         r=rows[j]
@@ -197,7 +224,10 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
             unique([rows[0]["image"]])
             draft["preview_stamp"]=stamp(rows[:1],key,source)+hashlib.sha256(json.dumps(rows,sort_keys=True).encode()).hexdigest()
         return (draft,rows,brief,budgets)
-    for j in range(int(bool(prepared)),len(rows)):make_image(j)
+    todo=list(range(int(bool(prepared)),len(rows)))
+    if i==1 and len(todo)>1:make_parallel(make_image,rows,todo,progress)
+    else:
+        for j in todo:make_image(j)
     if i==0:
         progress('릴스 사전 검수')
         ident=preflight(work,rows,key,source)
