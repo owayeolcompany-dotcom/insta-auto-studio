@@ -63,7 +63,7 @@ def test_korean_photos(tmp: Path) -> None:
     calls = []
     old = (sv.make_query, sv.keys, ip.search_openverse, fe.ask)
     try:
-        sv.make_query = lambda *a, **k: (calls.append(1), ("office worker", None))[1]
+        sv.make_query = lambda *a, **k: (calls.append(1), ("office worker", None, "korea", ""))[1]
         sv.keys = lambda: {}
         ip.search_openverse = lambda q, n=10: []
         sv.find_photo(tmp / "kp1", "문장", topic="t", korean=True)
@@ -83,9 +83,40 @@ def test_korean_photos(tmp: Path) -> None:
         check("한국 사람" in seen["task"] and "한국 아님" in seen["task"], "무료 사진 검수에 '사람이 보이면 한국 사람·한국 현장' 기준 추가")
     finally:
         sv.make_query, sv.keys, ip.search_openverse, fe.ask = old
+    # 실제 사진: korean으로 먼저 찾고, 설명에 한국이 적힌 사진만 남겨 맨 앞에서 검수
+    C = ip.Cand
+    old2 = (ip.search_pexels, ip.search_unsplash, ip.search_pixabay)
+    try:
+        asked = []
+        ip.search_pexels = lambda q, key, n=8, timeout=10: (asked.append(("pexels", q)), [C("Pexels", "u1", "Man in suit at office"), C("Pexels", "u2", "Korean woman working on laptop in office")])[1]
+        ip.search_unsplash = lambda q, key, n=8, timeout=10: (asked.append(("unsplash", q)), [C("Unsplash", "u3", "people walking in Seoul street")])[1]
+        ip.search_pixabay = lambda q, key, n=8, timeout=10, category="": (asked.append(("pixabay", q)), [C("Pixabay", "u4", "korean, business, woman")])[1]
+        got = sv.korean_first("office worker laptop", {"pexels": "a", "unsplash": "b", "pixabay": "c"})
+        check([c.url for c in got] == ["u2", "u3", "u4"] and asked[0] == ("pexels", "korean office worker laptop") and any(s == "unsplash" for s, _ in asked),
+              "실제 사진: 'korean'으로 먼저 찾고 설명에 한국이 적힌 사진만 남김(서양인 사진은 내려받기 전에 거름) · Unsplash도 사용", str([c.url for c in got]))
+        mixed = sv.order([C("Pexels", "w", "office worker laptop"), C("Pixabay", "k", "korean, office")], "office worker laptop")
+        check(mixed[0].url == "k", "한국 사진을 다른 사진보다 먼저 검수")
+    finally:
+        ip.search_pexels, ip.search_unsplash, ip.search_pixabay = old2
     src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "format_engine.py").read_text(encoding="utf8")
-    check("Set in South Korea: any people are ordinary Korean adults" in src and "korean=not ai_session.PHOTOS" in src,
-          "AI가 새로 만드는 사진은 한국 사람·한국 배경으로 지시")
+    check(fe.place({"setting": "korea"}).startswith(". Set in South Korea") and "Japan" in fe.place({"setting": "foreign", "country": "Japan"})
+          and fe.place({"setting": "none"}) == "" and "korean=not ai_session.PHOTOS" in src,
+          "새로 만드는 사진의 인물·배경은 대본 근거로(한국 이야기=한국, 외국 이야기=그 나라, 아니면 지정 안 함)")
+    calls2 = []
+    old3 = (sv.make_query, sv.keys, sv.korean_first, ip.search_openverse)
+    try:
+        sv.keys = lambda: {"pexels": "a"}
+        sv.korean_first = lambda q, k: (calls2.append(q), [])[1]
+        ip.search_openverse = lambda q, n=10: []
+        old_px = ip.search_pexels
+        ip.search_pexels = lambda *a, **k: []
+        for setting in ("foreign", "korea"):
+            sv.make_query = lambda *a, s=setting, **k: ("office worker", None, s, "Japan" if s == "foreign" else "")
+            sv.find_photo(tmp / ("kp_" + setting), "문장", topic="t_" + setting)
+        ip.search_pexels = old_px
+        check(len(calls2) == 1, "외국 이야기에는 한국 사람 사진을 먼저 찾지 않음 · 한국 이야기일 때만", str(len(calls2)))
+    finally:
+        sv.make_query, sv.keys, sv.korean_first, ip.search_openverse = old3
 
 
 def test_parallel_photos(tmp: Path) -> None:

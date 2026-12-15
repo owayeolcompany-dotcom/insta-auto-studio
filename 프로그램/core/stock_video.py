@@ -28,12 +28,50 @@ def keys() -> dict[str, str]:
     return {k: v for k, v in got.items() if v.strip().casefold() not in _PLACEHOLDERS}
 
 
+KOREAN_TAG = re.compile(r"\b(korean?|korea|seoul|busan|hangul)\b", re.I)
+
+
+def korean_first(query: str, k: dict) -> list:
+    """사진 설명에 korean·seoul 등이 적힌 사진만 먼저 모은다. 서양인 사진은 내려받거나 AI로 검수하기 전에 걸러 시간을 아낀다."""
+    from core import image_pipeline as ip
+
+    words = query.split()
+    out: list = []
+    for q in dict.fromkeys(("korean " + " ".join(words[:3]), "korean " + " ".join(words[:2]))):
+        if k.get("pexels"):
+            out += ip.search_pexels(q, k["pexels"], 15)
+        if k.get("unsplash"):
+            out += ip.search_unsplash(q, k["unsplash"], 15)
+        if k.get("pixabay"):
+            out += ip.search_pixabay(q, k["pixabay"], 15)
+        if sum(1 for c in out if KOREAN_TAG.search(c.title or "")) >= 4:
+            break
+    seen: dict = {}
+    for c in out:
+        if KOREAN_TAG.search(c.title or ""):
+            seen.setdefault(c.url, c)
+    return list(seen.values())
+
+
+def order(cands: list, query: str) -> list:
+    """한국 사진(설명에 korean 등)을 맨 앞에, 그다음 검색어와 태그가 많이 겹치는 사진 순."""
+    want = {w.lower() for w in query.split() if len(w) > 2}
+    return sorted(cands, key=lambda c: (not KOREAN_TAG.search(c.title or ""),
+                                        -len(want & {t.strip().lower() for t in re.split(r"[,\s]+", c.title or "")})))
+
+
 def available() -> bool:
     k = keys()
-    return bool(k.get("pexels") or k.get("pixabay"))
+    return bool(k.get("pexels") or k.get("pixabay") or k.get("unsplash"))
 
 
-def make_query(work: Path, text: str, scene: str = "", topic: str = "", feedback: str = "", with_category: bool = False):
+SETTING_RULE = ("setting: 대본과 소재(topic)를 근거로 사진 속 사람·장소가 어디여야 하는지 정한다. "
+                "한국 제도·한국 회사·한국 생활·한국 사람 이야기면 korea, 외국 나라·외국 사람·외국 사건 이야기면 foreign(그 나라 이름을 country에), "
+                "사람이나 나라가 드러날 필요가 없으면 none. 추측하지 말고 대본에 근거가 있을 때만 korea 또는 foreign.")
+
+
+def make_query(work: Path, text: str, scene: str = "", topic: str = "", feedback: str = "", with_category: bool = False,
+               with_setting: bool = False):
     """일반 실사 영상으로 보여 줄 수 있으면 영어 검색어, 아니면 빈 문자열."""
     from core import format_engine as e
 
@@ -45,16 +83,22 @@ def make_query(work: Path, text: str, scene: str = "", topic: str = "", feedback
               "검색어는 사진만 봐도 소재 분야가 바로 드러나는 사물·행동으로 고른다(예: 실업·퇴사 → resignation letter desk, packing office box, job search laptop, documents calculator). "
               "다른 분야로 보일 수 있는 넓은 말(consultation은 병원 상담, counter는 카페 계산대, building·official은 외국 관공서 사진이 나옴)은 쓰지 않는다. "
               "category에는 사진 사이트의 분야 하나를 고른다(제도·돈·일자리는 보통 business, 사람 중심이면 people). "
-              "이전 불합격 사유가 있으면 그것을 피하는 검색어로 바꾼다. JSON만 반환."),
+              "이전 불합격 사유가 있으면 그것을 피하는 검색어로 바꾼다. " + SETTING_RULE + " JSON만 반환."),
         script=text, scene=scene, topic=topic, previous_rejection=feedback,
         schema={"query": "2-4 English words", "generic_ok": True,
-                "category": "사진 사이트 분야 하나: business/people/education/health/industry/computer/places/buildings/food/sports/transportation/travel/nature/science/feelings/fashion/music/animals"},
+                "category": "사진 사이트 분야 하나: business/people/education/health/industry/computer/places/buildings/food/sports/transportation/travel/nature/science/feelings/fashion/music/animals",
+                "setting": "korea/foreign/none", "country": "foreign일 때 영어 나라 이름"},
     ))
     q = " ".join(str(got.get("query") or "").split())
     if got.get("generic_ok") is False or not (2 <= len(q) <= 60):
         q = ""
+    cat = str(got.get("category") or "").strip().lower()
+    if with_setting:
+        setting = str(got.get("setting") or "none").strip().lower()
+        country = " ".join(str(got.get("country") or "").split())[:30] if setting == "foreign" else ""
+        return q, cat, setting if setting in ("korea", "foreign") else "none", country
     if with_category:
-        return q, str(got.get("category") or "").strip().lower()
+        return q, cat
     return q
 
 
@@ -230,21 +274,26 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
     # 검색어가 빗나가면 불합격 이유를 반영해 다른 검색어로 두 번 더 찾는다.
     # 그래도 없으면 같은 소재의 다른 장에서 통과했던 검색어로 아직 안 쓴 사진을 찾는다.
     reuse = list(GOOD_QUERIES.get(topic, []))[-2:] if topic else []
-    # Codex 모드(korean): 무료 사진에는 한국 사람 사진이 드물다. 한 번만 찾아보고, 없으면 바로 한국 사람 사진을 새로 만든다.
+    setting, country = "none", ""
+    # Codex 모드(korean=True): 무료 사진이 대본의 사람·나라와 맞지 않으면 오래 찾지 않고, 대본에 맞는 사진을 새로 만든다.
     rounds = 1 if korean else 3 + len(reuse)
     if korean:
         tries = 3
     for attempt in range(rounds):
         if attempt < 3:
             used = [x["query"] for x in log if x.get("query")]
-            query, category = make_query(dest, text, scene, topic, (feedback + (" · 이미 쓴 검색어(다른 말로 바꿀 것): " + ", ".join(used) if used else "")).strip(" ·"), with_category=True)
-            log.append(dict(attempt=attempt + 1, query=query, category=category))
+            query, category, got_setting, got_country = make_query(dest, text, scene, topic, (feedback + (" · 이미 쓴 검색어(다른 말로 바꿀 것): " + ", ".join(used) if used else "")).strip(" ·"), with_setting=True)
+            if attempt == 0:
+                setting, country = got_setting, got_country
+            log.append(dict(attempt=attempt + 1, query=query, category=category, setting=setting, country=country))
         else:
             query, category = reuse[attempt - 3]
             log.append(dict(attempt=attempt + 1, query=query, category=category, reused=True))
         if not query:
             break
-        cands = []
+        # 대본이 한국 이야기일 때만 한국 사람·한국 현장 사진을 먼저 찾는다(설명글로 미리 거름). 외국 이야기면 그 나라 사진을 앞에 둔다.
+        cands = korean_first(query, k) if setting == "korea" and (attempt == 0 or korean) else []
+        log[-1]["korean"] = len(cands)
         words = query.split()
         # 사이트는 검색어의 모든 단어가 맞아야 결과를 준다. 결과가 적으면 뒤 단어를 하나씩 빼서 다시 찾는다.
         while words and len(cands) < tries:
@@ -256,6 +305,8 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                     cands += ip.search_pixabay(q, k["pixabay"], 8)
             if k.get("pexels"):
                 cands += ip.search_pexels(q, k["pexels"], 8)
+            if k.get("unsplash"):
+                cands += ip.search_unsplash(q, k["unsplash"], 8)
             if len(cands) < tries:
                 # 키 없이 쓸 수 있는 곳: Openverse 상업적 이용 가능 사진만(license_type=commercial)
                 cands += ip.search_openverse(q, 10)
@@ -269,8 +320,7 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                 uniq.setdefault(c.url, c)
         cands = list(uniq.values())
         # 사진 태그에 검색어 단어가 많이 들어간 후보부터 검수한다(카메라·지도처럼 엉뚱한 사진을 뒤로 미룬다).
-        want = {w.lower() for w in query.split() if len(w) > 2}
-        cands.sort(key=lambda c: -len(want & {t.strip().lower() for t in re.split(r"[,\s]+", c.title or "")}))
+        cands = order(cands, query)
         log[-1]["found"] = len(cands)
         if len(cands) < tries:
             # 결과가 적으면 다음 시도에서 더 흔한 단어로 넓혀 찾게 한다.
@@ -305,7 +355,8 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                     log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=str(bad)[:200]))
                     continue
                 source = f"{c.source} · {c.url}"
-                reason = e.check_photo(dest, 0, text, p, "", source, stock=True, korean=korean)
+                reason = e.check_photo(dest, 0, text, p, "", source, stock=True, korean=korean and setting == "korea",
+                                       country=country if korean and setting == "foreign" else "")
                 log[-1]["used"] = source
                 if topic and (query, category) not in GOOD_QUERIES.setdefault(topic, []):
                     GOOD_QUERIES[topic].append((query, category))
