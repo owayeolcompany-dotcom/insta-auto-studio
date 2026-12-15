@@ -114,7 +114,8 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.content_page = self._build_content_page()
         # 캐러셀 전문 버전: 릴스·한 소재로 4종 화면은 만들지 않는다(가볍게).
         from ui.kalcopy_channels import KalcopyChannelsPage
-        self.kalcopy_page = KalcopyChannelsPage()
+        self.kalcopy_page = KalcopyChannelsPage(
+            topics=lambda: list(getattr(getattr(self.tab_content, "simple", None), "items", None) or []))
         self.tab_cookie = CookieTab()
         self.tab_upload = UploadTab()
         self.tab_scheduler = SchedulerTab()

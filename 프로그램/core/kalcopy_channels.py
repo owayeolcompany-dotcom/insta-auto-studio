@@ -163,9 +163,10 @@ def collect_link(slot: str, url: str, limit: int = 8) -> list[Path]:
     """링크에서 공개된 이미지를 가져온다. 인스타그램은 로그인 없이 막히는 경우가 많아 실패하면 캡처를 안내한다."""
     from core.media_fetcher import USER_AGENT, _download_and_validate_image, _http_get_bytes
 
-    url = (url or "").strip()
-    if not re.match(r"https?://", url):
+    url = clean_link(url)
+    if not url:
         raise ValueError("http로 시작하는 링크를 넣어 주세요.")
+    insta = "instagram.com" in urllib.parse.urlparse(url).netloc
     dest = _slot_dir(slot) / "refs"
     dest.mkdir(parents=True, exist_ok=True)
     urls: list[str] = []
@@ -173,7 +174,9 @@ def collect_link(slot: str, url: str, limit: int = 8) -> list[Path]:
         urls = [url]
     else:
         try:
-            raw, _ = _http_get_bytes(url, timeout=12, max_bytes=4 * 1024 * 1024, user_agent=USER_AGENT)
+            # 인스타그램은 링크 미리보기용 요청에만 표지 이미지(og:image)를 내주는 경우가 있다.
+            agent = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)" if insta else USER_AGENT
+            raw, _ = _http_get_bytes(url, timeout=12, max_bytes=4 * 1024 * 1024, user_agent=agent)
         except Exception as exc:
             raise ValueError(f"링크를 열지 못했습니다({exc}). 그 채널 캐러셀 화면을 캡처해서 넣어 주세요.") from exc
         html = raw.decode("utf8", "ignore")
@@ -193,13 +196,19 @@ def collect_link(slot: str, url: str, limit: int = 8) -> list[Path]:
             continue
         if len(out) >= limit:
             break
-    if len(out) < 2:
+    if len(out) < (1 if insta else 2):
         for p in out:
             p.unlink(missing_ok=True)
         host = urllib.parse.urlparse(url).netloc
         hint = " 인스타그램은 로그인 없이 게시물 이미지를 가져올 수 없는 경우가 많습니다." if "instagram" in host else ""
-        raise ValueError("링크에서 캐러셀 이미지를 2장 이상 가져오지 못했습니다." + hint + " 그 채널 캐러셀 화면을 3~10장 캡처해서 넣어 주세요.")
+        raise ValueError("링크에서 캐러셀 이미지를 가져오지 못했습니다." + hint + " 그 채널 캐러셀 화면을 3~10장 캡처해서 넣어 주세요.")
     return out
+
+
+def clean_link(text: str) -> str:
+    """붙여넣다 겹친 글자에서 첫 번째 링크만 꺼낸다. 예: 'share/abchttps://www.instagram.com/share/abc'"""
+    found = re.findall(r"https?://.+?(?=https?://|\s|$)", (text or "").strip())
+    return found[0].rstrip(".,)") if found else ""
 
 
 # ---------------------------------------------------------------- AI 분석
@@ -208,8 +217,8 @@ def analyze(slot: str, name: str, account: str) -> dict:
     from core import format_engine as e
 
     refs = ref_images(slot)[-10:]
-    if len(refs) < 2:
-        raise ValueError("참고할 캐러셀 화면을 2장 이상 넣어 주세요(표지 1장 + 본문 여러 장이 좋습니다).")
+    if not refs:
+        raise ValueError("참고할 캐러셀 화면을 넣어 주세요(표지 1장 + 본문 여러 장, 3~10장이 좋습니다).")
     work = _slot_dir(slot) / "analysis"
     work.mkdir(parents=True, exist_ok=True)
     schema = {

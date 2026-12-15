@@ -640,6 +640,26 @@ def test_kalcopy_channels(tmp: Path) -> None:
         check(img.size == (1080, 1350), "칼카피 템플릿으로 캐러셀 한 장을 그림")
         pv = kc.preview("fav1", width=200)
         check(pv.width > 600 and pv.height >= 240, "미리보기 3장(표지·본문·본문)")
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        from ui.kalcopy_channels import QuickMake
+        Topic = type("Topic", (), dict(title="연차수당 정산 기준", source="본문", source_link="https://example.com/a", cmd_id="04"))
+        q = QuickMake(lambda: [Topic()])
+        check(q.combo.count() == 2 and q.current_slot() == "fav1", "바로 만들기: 추천 소재 목록 + 분석한 즐겨찾기 자동 선택", str(q.combo.count()))
+        try:
+            q.plan()
+            msg = ""
+        except ValueError as exc:
+            msg = str(exc)
+        check("①" in msg, "소재가 비어 있으면 ① 칸 안내", msg)
+        q.pick_topic(1)
+        q.account.setText("my_account")
+        pl = q.plan()
+        check(pl.template == "fav1" and pl.cid == "04" and "example.com" in pl.text and 9 <= pl.count <= 20 and pl.key == "",
+              "추천 소재 → 칼카피 템플릿으로 바로 만들기 계획", f"{pl.template} {pl.cid} {pl.count}")
+        check(kc.clean_link("share/IEzKVoFJShttps://www.instagram.com/share/IEzKVoFJS") == "https://www.instagram.com/share/IEzKVoFJS",
+              "붙여넣다 겹친 링크에서 주소만 꺼냄")
+        q.deleteLater()
         check(kc.label("fav1") == "my_account" and kc.label("fav1", "other") == "other" and kc.label("default", "x") == "",
               "칼카피 이름표만 최종 검수에서 정상 디자인으로 인정")
         from core import card_check
