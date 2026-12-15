@@ -96,7 +96,6 @@ class SimpleStudio(QWidget):
         extra=QPushButton("더보기 ▾");extra.setStyleSheet("QPushButton{font-size:16px;padding:8px 16px}")
         menu=QMenu(extra)
         menu.addAction("분야별 분석",lambda:benchmark.show(self))
-        menu.addAction("중단된 카드 이어서 만들기",self.resume_cards)
         menu.addAction("기존 카드 편집기",lambda:self.more.click())
         extra.setMenu(menu);top.addWidget(extra)
         # 캐러셀 전문 버전: 형식 버튼은 상태 계산용으로만 두고 화면에는 보이지 않는다.
@@ -402,6 +401,18 @@ class SimpleStudio(QWidget):
         self.custom=None
         self.select()
         if self.current():self.goto(1)
+
+    def open_payload(self,payload):
+        """홈·추천 카드의 [이 소재로 만들기]: 옛 제작 화면 대신 새 만들기 화면 ②(모양 고르기)로 바로 간다."""
+        title=str(payload.get("title") or "").strip()
+        if not title:return False
+        item=Custom(title[:120],str(payload.get("source") or "").strip())
+        item.source_link=str(payload.get("source_link") or "").strip()
+        item.cmd_id=str(payload.get("cmd_id") or "02")
+        item.mode_label=str(payload.get("mode_label") or "추천 소재")
+        self.custom=item
+        self.select();self.goto(1)
+        return True
 
     def use_script(self):
         text=self.script.toPlainText().strip()

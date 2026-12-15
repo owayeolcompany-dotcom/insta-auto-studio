@@ -118,7 +118,7 @@ def test_korean_photos(tmp: Path) -> None:
         once = len(calls)
         calls.clear()
         sv.find_photo(tmp / "kp2", "문장", topic="t2", korean=False)
-        check(once == 1 and len(calls) == 3, "Codex 모드는 무료 사진을 한 번만 찾고 없으면 바로 한국 사람 사진을 새로 만듦", f"{once} / {len(calls)}")
+        check(once == 1 and len(calls) == 2, "Codex 모드는 무료 사진을 한 번만 찾고 없으면 바로 새로 만듦 · Claude 모드도 2번까지만 찾음(속도)", f"{once} / {len(calls)}")
         seen = {}
         def fake(work, stage, data, files=None):
             seen["task"] = data.get("task", "")
@@ -162,7 +162,7 @@ def test_korean_photos(tmp: Path) -> None:
             sv.make_query = lambda *a, s=setting, **k: ("office worker", None, s, "Japan" if s == "foreign" else "")
             sv.find_photo(tmp / ("kp_" + setting), "문장", topic="t_" + setting)
         ip.search_pexels = old_px
-        check(len(calls2) == 1, "외국 이야기에는 한국 사람 사진을 먼저 찾지 않음 · 한국 이야기일 때만", str(len(calls2)))
+        check(len(calls2) == 2, "외국 이야기에는 한국 사람 사진을 먼저 찾지 않음 · 한국 이야기는 매번 한국 사진부터(Claude 모드 포함)", str(len(calls2)))
     finally:
         sv.make_query, sv.keys, sv.korean_first, ip.search_openverse = old3
 
@@ -809,6 +809,28 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_korean_people_and_single_route(tmp: Path) -> None:
+    """한국 소재는 어느 모드든 서양인 사진으로 때우지 않음 · 같은 사진 검사 두 번 안 함 · 추천 카드도 새 만들기 화면으로."""
+    from core import stock_video as sv, format_engine as fe
+    saved = fe.ask
+    fe.ask = lambda *a, **k: {"index": -1}
+    try:
+        p = tmp / "x.jpg"
+        from PIL import Image
+        Image.new("RGB", (400, 400), (100, 100, 100)).save(p)
+        got = sv.pick_best(tmp, "문장", "t", [(p, "src", "주제 불일치")], korea=True)
+    finally:
+        fe.ask = saved
+    check(got is None, "한국 소재: AI가 고르지 못하면 확인 안 된 사진(서양인일 수 있음)을 쓰지 않음")
+    src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "stock_video.py").read_text(encoding="utf8")
+    check('korean=setting == "korea"' in src and '"한국 아님" not in str(x[2])' in src, "한국 사람 기준은 Claude 단독에서도 똑같이 적용")
+    fsrc = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "format_engine.py").read_text(encoding="utf8")
+    check("사진 선택 때 확인 · " in fsrc, "사진 고를 때 이미 확인한 장은 출력 대조를 다시 하지 않음(시간 절반)")
+    wsrc = (Path(__file__).resolve().parents[1] / "프로그램" / "ui" / "content_workspace.py").read_text(encoding="utf8")
+    tsrc = (Path(__file__).resolve().parents[1] / "프로그램" / "ui" / "tab_content.py").read_text(encoding="utf8")
+    check("page.simple.open_payload(payload)" in wsrc and "setTabVisible(0,False)" in tsrc, "추천 카드 [이 소재로 만들기]도 새 화면으로 · 옛 원클릭 제작 숨김")
+
+
 def test_playlist_video_and_soft_photo(tmp: Path) -> None:
     """곡 장 15초 영상(무음, LP판 회전) · 일반 정보 장은 주제에 맞는 현장 사진이면 통과 · 검수 횟수 소진 시 글 카드."""
     import shutil, subprocess
@@ -1175,7 +1197,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo, test_korean_people_and_single_route]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

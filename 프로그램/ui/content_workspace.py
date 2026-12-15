@@ -99,6 +99,10 @@ class ContentWorkspace(QTabWidget):
             page.channels.restore(choice)
         self.setCurrentWidget(page)
         if batch:page.run_batch_from_recommendations(list(payload))
+        elif getattr(page,"simple",None) is not None:
+            # 만들기는 새 화면 하나로만 한다(옛 원클릭 제작은 쓰지 않음).
+            page.advanced(False)
+            page.simple.open_payload(payload)
         else:page.run_from_recommendation(payload,auto_render=True)
 
     @Slot(str)

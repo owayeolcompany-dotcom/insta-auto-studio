@@ -413,6 +413,10 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
         def one(n):
             r=rows[n-1]
             if r.get('no_photo'):return n,'사진 못 찾음 → 글 카드 · 전체 시트에서 글 확인',None
+            if general(i,r) and str(r.get('reason') or '').strip():
+                # 사진을 고를 때 이미 AI가 직접 보고 확인한 장은 같은 검사를 또 하지 않는다(시간 절반).
+                # 글 잘림·겹침은 아래 전체 시트 검수에서 한 번에 확인한다.
+                return n,'사진 선택 때 확인 · '+str(r['reason'])[:160],None
             try:return n,check_photo(dest,i,r['text'],dest/f'{n:02d}.jpg',r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'),stock=general(i,r)),None
             except VisualMismatch as exc:return n,None,exc
         with ThreadPoolExecutor(3) as pool:

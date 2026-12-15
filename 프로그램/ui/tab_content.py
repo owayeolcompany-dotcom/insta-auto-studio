@@ -858,7 +858,7 @@ class ContentTab(QWidget):
             from ui.simple_studio import SimpleStudio
             self.simple=SimpleStudio(self)
             root.addWidget(self.simple,1)
-            back=QPushButton("← 형식별 소재로 돌아가기")
+            back=QPushButton("← 만들기 화면으로 돌아가기")
             back.hide()
             root.addWidget(back)
             self.inner_tabs.hide()
@@ -866,6 +866,11 @@ class ContentTab(QWidget):
                 self.simple.setVisible(not advanced)
                 back.setVisible(advanced)
                 self.inner_tabs.setVisible(advanced)
+                if advanced:
+                    # 만들기는 새 화면(①~④) 하나로만 한다. 옛 '원클릭 제작'·'대본 직접 입력'은 숨기고 고치기만 보여 준다.
+                    self.inner_tabs.setCurrentIndex(1)
+                    self.inner_tabs.setTabVisible(0,False)
+                    self.inner_tabs.setTabVisible(2,False)
             self.advanced=change_view
             self.simple.more.clicked.connect(lambda:change_view(True))
             back.clicked.connect(lambda:change_view(False))

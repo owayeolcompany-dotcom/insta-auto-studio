@@ -276,7 +276,7 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
     reuse = list(GOOD_QUERIES.get(topic, []))[-2:] if topic else []
     setting, country = "none", ""
     # Codex 모드(korean=True): 무료 사진이 대본의 사람·나라와 맞지 않으면 오래 찾지 않고, 대본에 맞는 사진을 새로 만든다.
-    rounds = 1 if korean else 3 + len(reuse)
+    rounds = 1 if korean else 2 + min(1, len(reuse))  # 너무 오래 찾지 않는다(속도)
     if korean:
         tries = 3
     for attempt in range(rounds):
@@ -292,7 +292,7 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
         if not query:
             break
         # 대본이 한국 이야기일 때만 한국 사람·한국 현장 사진을 먼저 찾는다(설명글로 미리 거름). 외국 이야기면 그 나라 사진을 앞에 둔다.
-        cands = korean_first(query, k) if setting == "korea" and (attempt == 0 or korean) else []
+        cands = korean_first(query, k) if setting == "korea" else []
         log[-1]["korean"] = len(cands)
         words = query.split()
         # 사이트는 검색어의 모든 단어가 맞아야 결과를 준다. 결과가 적으면 뒤 단어를 하나씩 빼서 다시 찾는다.
@@ -355,8 +355,9 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                     log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=str(bad)[:200]))
                     continue
                 source = f"{c.source} · {c.url}"
-                reason = e.check_photo(dest, 0, text, p, "", source, stock=True, korean=korean and setting == "korea",
-                                       country=country if korean and setting == "foreign" else "")
+                # 한국 소재면 어느 모드든 한국 사람·한국 현장만, 외국 소재면 그 나라만 통과(모드와 상관없이 같은 기준).
+                reason = e.check_photo(dest, 0, text, p, "", source, stock=True, korean=setting == "korea",
+                                       country=country if setting == "foreign" else "")
                 log[-1]["used"] = source
                 if topic and (query, category) not in GOOD_QUERIES.setdefault(topic, []):
                     GOOD_QUERIES[topic].append((query, category))
@@ -370,14 +371,17 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                 pool.append((p, f"{c.source} · {c.url}", feedback))
                 logging.info("무료 사진 후보 불합격: %s", exc)
     # korean: 기준에 못 미친 사진으로 때우지 않는다(서양인 사진이 들어감). 새로 만드는 쪽으로 넘긴다.
-    picked = pick_best(dest, text, topic, pool) if pool and not korean else None
+    if setting == "korea":
+        # 서양인이 보여 '한국 아님'으로 떨어진 사진은 마지막 고르기 후보에서도 뺀다.
+        pool = [x for x in pool if "한국 아님" not in str(x[2])]
+    picked = pick_best(dest, text, topic, pool, korea=setting == "korea") if pool and not korean else None
     if picked:
         log.append(dict(best_pick=picked[2], reason=picked[1]))
     e.dump(dest / "무료사진검색.json", log)
     return picked
 
 
-def pick_best(dest: Path, text: str, topic: str, pool: list) -> Optional[tuple[str, str, str]]:
+def pick_best(dest: Path, text: str, topic: str, pool: list, korea: bool = False) -> Optional[tuple[str, str, str]]:
     """정보형 문장은 딱 맞는 무료 사진이 드물다. 엄격 검수에서 모두 떨어지면, 본 사진 중 배경으로 가장 무난한 한 장을 AI가 직접 보고 고른다."""
     from core import format_engine as e
 
@@ -388,7 +392,8 @@ def pick_best(dest: Path, text: str, topic: str, pool: list) -> Optional[tuple[s
         task=("엄격 검수를 통과한 사진이 없어 마지막으로 배경 사진을 고른다. 첨부한 후보 사진을 직접 열어 보고, 문장과 소재(topic)의 배경으로 가장 무난한 한 장의 번호를 고른다. "
               "문장 내용을 그대로 보여 줄 필요는 없다. 업무·사무실·서류·노트북·일하거나 상담하는 사람·생활 현장처럼 소재 분위기와 어울리면 고른다. 인물이 크게 나와도 괜찮다(카드 글자가 위에 얹힌다). "
               "다음만 제외한다: 그림·일러스트·3D·피규어, 흰 배경 누끼, 소재와 전혀 무관한 사진(음식·카페·풍경·IT 디자인 등), 다른 분야로 오해될 사진(병원·의료, 외국 국기·관공서, 종교, 군사), 큰 글자·워터마크, 선정적이거나 불쾌한 사진. "
-              "제외되지 않는 사진이 하나라도 있으면 반드시 그중 가장 나은 것을 고른다. 모두 제외 대상일 때만 index=-1. JSON만 반환."),
+              + ("한국 소재이므로 사람이 보이면 한국 사람(동아시아인)이어야 한다. 서양인 등 한국 사람이 아닌 인물이 보이는 사진은 제외한다(사람 없는 사물·서류·손 사진은 괜찮다). " if korea else "")
+              + "제외되지 않는 사진이 하나라도 있으면 반드시 그중 가장 나은 것을 고른다. 모두 제외 대상일 때만 index=-1. JSON만 반환."),
         script=text, topic=topic,
         candidates=[dict(index=i, file=str(x[0]), strict_check=x[2]) for i, x in enumerate(pool)],
         schema={"index": 0, "reason": "고른 이유"},
@@ -397,6 +402,8 @@ def pick_best(dest: Path, text: str, topic: str, pool: list) -> Optional[tuple[s
         i = int(got.get("index"))
     except (TypeError, ValueError):
         i = -1
+    if not 0 <= i < len(pool) and korea:
+        return None  # 한국 소재: 확인 안 된 사진(서양인일 수 있음)으로 때우지 않는다. 이 장은 글 카드가 된다.
     if not 0 <= i < len(pool):
         # 그래도 멈추지 않는다: 그림·피규어·전혀 다른 주제가 아닌 후보 중 검수 사유가 가장 가벼운 것을 쓴다.
         def bad(x):
