@@ -144,6 +144,8 @@ def get_photo(work,i,row,budget,feedback=''):
 
 def validate(rows):
     if not any(r.get('scope') for r in rows):return
+    from core import kalcopy_channels
+    if rows and kalcopy_channels.text_only(rows[0].get('template','')):return  # 사진 없는 글 카드
     seen=set()
     for j,r in enumerate(rows,1):
         sc=r.get("scope",{})

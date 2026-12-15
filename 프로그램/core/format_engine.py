@@ -379,11 +379,13 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
     if i==1 and rows[0].get("scene") and not rows[0].get('scope'):
         raise ValueError("이전 버전 초안입니다. 최신 소재 기준으로 다시 확인하세요.")
     from core.card_check import unique,RejectedPhotos
+    from core import kalcopy_channels
     checked=i==1 and bool(rows[0].get('scene'))
+    text_card=i==1 and kalcopy_channels.text_only(rows[0].get('template',''))
     if checked:
         for r in rows:
             if r.get('signature')!=signature(i,r):raise ValueError('대본 또는 검수 사진이 변경되었습니다.')
-        for attempt in range(3):
+        for attempt in range(0 if text_card else 3):
             try:
                 unique([r['image'] for r in rows])
                 break
@@ -397,7 +399,10 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
     data=json.loads(manifest.read_text(encoding='utf8'))
     review=[]
     first={}
-    if i==1 and len(rows)>1:
+    if text_card:
+        # 사진 없는 글 카드 모양: 장별 사진 대조는 하지 않고 아래 전체 시트 검수에서 글을 확인한다.
+        first={n:('글 카드 디자인(사진 없음) · 전체 시트에서 글 확인',None) for n in range(1,len(rows)+1)}
+    elif i==1 and len(rows)>1:
         # 캐러셀: 장별 대조를 3장씩 동시에 한다. 불합격한 장만 아래에서 순서대로 다시 만든다.
         from concurrent.futures import ThreadPoolExecutor
         progress(f'출력 화면 {len(rows)}장 원문 대조 중 · 3장씩 동시에')
@@ -442,9 +447,8 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
         for attempt in range(3):
             progress(f"전체 시트 검수 · {attempt+1}차")
             try:
-                from core import kalcopy_channels
                 check_set(dest,[dest/f'{k+1:02d}.jpg' for k in range(len(rows))],[r['text'] for r in rows],rows[0].get('account_topic',''),[r['image'] for r in rows],rows,
-                          label=kalcopy_channels.label(rows[0].get('template','')))
+                          label=kalcopy_channels.label(rows[0].get('template','')),text_card=text_card)
                 break
             except RejectedPhotos as exc:
                 if not repair or attempt==2:raise

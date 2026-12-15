@@ -207,6 +207,15 @@ def make_one(work,i,source,key,medium,progress,*,template='',count=None,preview=
     def make_image(j,feedback=""):
         r=rows[j]
         if not budgets[j][0]:return False
+        from core import kalcopy_channels
+        if i==1 and kalcopy_channels.text_only(r.get("template","")):
+            # 글만 있는 모양: 사진을 찾지 않는다(그리는 쪽에서 사진을 쓰지 않음). 장마다 다른 빈 바탕 파일만 둔다.
+            from PIL import Image
+            path=work/f"text_card_{j+1:02d}.jpg"
+            im=Image.new("RGB",(480,600),"white");im.putpixel((j%480,0),(0,0,0));im.save(path,quality=95)
+            r.update(image=str(path),reason="글 카드 디자인(사진 없음)",evidence="")
+            r['signature']=e.signature(i,r);save()
+            return True
         progress(f'{j+1}/{len(rows)} 이미지 '+("출력 검수 반영 · 재제작" if feedback else "제작 및 대조"))
         if r.get("scope") or i!=1 or (i==1 and (feedback or draft["mode"]=="05")):
             r["skip_hashes"]=list({e.digest(x["image"])[:16] for x in rows if x.get("image")}|set(r.get("skip_hashes",[])))

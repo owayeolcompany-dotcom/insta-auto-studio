@@ -809,6 +809,42 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_text_card_design(tmp: Path) -> None:
+    """사진 없는 '글 카드' 칼카피 모양: 사진 찾기를 건너뛰고, 단색 바탕이어도 검수에서 떨어지지 않음."""
+    import app_paths
+    from core import kalcopy_channels as kc, format_engine as e, card_check
+    from PIL import Image, ImageDraw
+    saved = (app_paths.CONFIG_DIR, e.ask)
+    app_paths.CONFIG_DIR = tmp / "config"
+    try:
+        p = tmp / "cap.png"
+        Image.new("RGB", (1080, 1350), "white").save(p)
+        kc.add_images("fav2", [p])
+        e.ask = lambda *a, **k: {"layout": "text_card", "summary": "밝은 바탕 글 카드"}
+        kc.analyze("fav2", "정보", "")
+        e.ask = lambda *a, **k: {"layout": "photo_top", "summary": "사진 위"}
+        kc.add_images("fav3", [p]); kc.analyze("fav3", "정보", "")
+        check(kc.text_only("fav2") and not kc.text_only("fav3") and not kc.text_only("") and not kc.text_only("default"),
+              "글 카드 모양만 text_only로 구분")
+        src = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "four_pack.py").read_text(encoding="utf8")
+        check("kalcopy_channels.text_only" in src and "글 카드 디자인(사진 없음)" in src, "글 카드 모양은 사진 찾기 없이 바로 진행")
+        files = []
+        for n in range(3):
+            f = tmp / f"card{n}.jpg"
+            im = Image.new("RGB", (1080, 1350), (250, 248, 244))
+            ImageDraw.Draw(im).rectangle((300, 200 + 300 * n, 800, 260 + 300 * n), fill=(40, 40, 40))
+            im.save(f); files.append(f)
+        card_check.unique(files, plain=True)
+        blank = tmp / "blank.jpg"; Image.new("RGB", (1080, 1350), (250, 248, 244)).save(blank)
+        check(bool(card_check.quality(blank)), "밝은 단색 바탕 글 카드는 사진 기준 검사로는 떨어짐 → 글 카드는 그 검사를 건너뜀")
+        fsrc = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "format_engine.py").read_text(encoding="utf8")
+        csrc = (Path(__file__).resolve().parents[1] / "프로그램" / "core" / "card_check.py").read_text(encoding="utf8")
+        check("text_card=text_card" in fsrc and "if text_card:" in fsrc and "글 카드' 디자인" in csrc and "plain=text_card" in csrc,
+              "장별 사진 대조를 건너뛰고 전체 시트 검수에 '글 카드' 안내 전달")
+    finally:
+        app_paths.CONFIG_DIR, e.ask = saved
+
+
 def test_kalcopy_channels(tmp: Path) -> None:
     """칼카피 채널 즐겨찾기: 분석 결과 정리, 저장, 캐러셀 디자인 연결, 미리보기."""
     import app_paths
@@ -899,7 +935,7 @@ def test_kalcopy_channels(tmp: Path) -> None:
                 p = tmp / f"card{n}.png"
                 Image.new("RGB", (1080, 1350), (n * 20, 90, 120)).save(p)
                 cards.append(p)
-            saved_unique, card_check.unique = card_check.unique, lambda files: None  # 사진 검사는 다른 테스트에서 확인
+            saved_unique, card_check.unique = card_check.unique, lambda files, plain=False: None  # 사진 검사는 다른 테스트에서 확인
             try:
                 card_check.confirm(tmp, cards, ["a"] * 9, "", None, review, label="my_account")
             finally:
@@ -1064,7 +1100,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

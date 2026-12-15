@@ -106,6 +106,11 @@ def is_slot(key: str) -> bool:
     return key in SLOTS and bool(spec(key))
 
 
+def text_only(key: str) -> bool:
+    """사진 없이 글만 있는 모양(text_card)이면 True. 사진을 찾거나 사진 검수를 하지 않는다."""
+    return is_slot(key) and spec(key).get("layout") == "text_card"
+
+
 # ---------------------------------------------------------------- 캐러셀 기본 디자인으로 쓰기
 def current() -> str:
     from core.carousel_policy import profile
