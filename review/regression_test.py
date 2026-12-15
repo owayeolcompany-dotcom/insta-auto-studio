@@ -517,14 +517,22 @@ def test_layout() -> None:
 
     app = QApplication.instance() or QApplication([])
     w = app_main.InstaAutoStudioMainWindow()
-    groups = [x.text() for x in w.findChildren(QLabel) if x.objectName() == "SidebarGroup"]
-    check(groups == ["① 캐러셀 만들기", "② 올리기", "③ 관리"], "사이드바를 캐러셀 만들기 → 올리기 → 관리 순서로 묶음", " / ".join(groups))
+    labels = [b.text().split()[-1] for b in w._nav_buttons.values()]
+    check(labels == ["만들기", "완성본", "올리기", "설정"], "왼쪽 메뉴는 만들기 · 완성본 · 올리기 · 설정 네 개뿐", " / ".join(labels))
+    check(w.stack.currentWidget() is w._page_map["content"], "켜면 홈 없이 바로 만들기 화면")
     moved = []
     for key in w._nav_buttons:
         w.navigate_to(key)
-        if w.stack.currentWidget() is not w._page_map[key]:
+        if w.stack.currentWidget() is not w._page_map[key] or not w._nav_buttons[key].isChecked():
             moved.append(key)
-    check(not moved and len(w._nav_buttons) == 8, "메뉴 8개 모두 해당 화면으로 이동", ",".join(moved))
+    check(not moved, "메뉴 4개 모두 해당 화면으로 이동", ",".join(moved))
+    w.navigate_to("scheduler")
+    ok1 = w.stack.currentWidget() is w.publish_page and w.publish_page.tabs.currentWidget() is w.tab_scheduler
+    w.navigate_to("cookie")
+    ok2 = w.stack.currentWidget() is w.setup_page and w.setup_page.tabs.currentWidget() is w.tab_cookie and w._nav_buttons["settings"].isChecked()
+    w.navigate_to(w.tab_upload)
+    ok3 = w.publish_page.tabs.currentWidget() is w.tab_upload
+    check(ok1 and ok2 and ok3, "예전 화면 이름(예약·쿠키·업로드)으로 불러도 새 화면의 해당 탭으로 이동")
     # 캐러셀 전문 버전: 릴스·4종 화면과 버튼이 없어야 한다.
     from PySide6.QtWidgets import QPushButton
     visible = [b.text() for b in w.findChildren(QPushButton) if not b.isHidden()]
@@ -603,9 +611,8 @@ def test_layout() -> None:
         check(s.design_job is None and "링크" in s.link_state.text(), "링크가 아니면 분석하지 않고 쉬운 말로 안내")
     else:
         check(False, "소재 골라 만들기 화면 찾기")
-    texts = [b.text() for b in w.home_page.findChildren(QPushButton)]
-    check(any("오늘의 소재로" in t for t in texts) and any("완성 폴더" in t for t in texts) and any("자동 업로드" in t for t in texts),
-          "홈 화면에 1 만들기 · 2 확인하기 · 3 올리기 단계 버튼")
+    from ui.simple_pages import finished_folders
+    check(isinstance(finished_folders(), list) and w.library_page.scroll.widget() is not None, "완성본 화면: 만든 캐러셀 목록")
     w.close()
     app.processEvents()
 

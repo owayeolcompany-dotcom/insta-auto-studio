@@ -121,20 +121,24 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.tab_dashboard = DashboardTab()
         self.tab_settings = SettingsTab()
 
-        pages = [
-            ("home", self.home_page, False),
-            ("content", self.content_page, True),
-            ("cookie", self.tab_cookie, True),
-            ("upload", self.tab_upload, True),
-            ("scheduler", self.tab_scheduler, True),
-            ("devices", self.tab_devices, True),
-            ("dashboard", self.tab_dashboard, True),
-            ("settings", self.tab_settings, True),
-        ]
-        for key, widget, wrap_pad in pages:
-            page_widget = self._wrap_page(widget) if wrap_pad else widget
-            self._page_map[key] = page_widget
+        # 단순한 메뉴 4개: 만들기 · 완성본 · 올리기 · 설정. 홈 화면은 없애고 켜면 바로 만들기.
+        from ui.simple_pages import LibraryPage, TabbedPage
+        self.library_page = LibraryPage(go_upload=lambda: self.navigate_to("upload"))
+        self.publish_page = TabbedPage(
+            "인스타에 올리기", "순서대로 하면 됩니다: ① 폰 연결 → ② 올리기.  시간을 정해 자동으로 하려면 ③ 예약.",
+            [("① 폰 연결", self.tab_devices), ("② 올리기", self.tab_upload), ("③ 예약 (선택)", self.tab_scheduler)])
+        self.setup_page = TabbedPage(
+            "설정", "제작 AI 연결과 기타 도구입니다. 평소에는 들어올 일이 거의 없어요.",
+            [("연결 · 설정", self.tab_settings), ("진행 기록", self.tab_dashboard), ("쿠키 작업", self.tab_cookie)])
+        content_wrapped = self._wrap_page(self.content_page)
+        for page_widget in (content_wrapped, self.library_page, self.publish_page, self.setup_page):
             self.stack.addWidget(page_widget)
+        # 예전 이름으로 불러도 새 화면의 해당 탭으로 간다.
+        self._page_map.update(home=content_wrapped, content=content_wrapped, library=self.library_page,
+                              devices=self.publish_page, upload=self.publish_page, scheduler=self.publish_page,
+                              settings=self.setup_page, dashboard=self.setup_page, cookie=self.setup_page)
+        self._sub_tab = dict(devices=(self.publish_page, 0), upload=(self.publish_page, 1), scheduler=(self.publish_page, 2),
+                             settings=(self.setup_page, 0), dashboard=(self.setup_page, 1), cookie=(self.setup_page, 2))
 
         root_layout.addWidget(self.stack, 1)
         self.setCentralWidget(central)
@@ -166,7 +170,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.tab_settings.ai_settings_changed.connect(self.home_page.refresh_summary)
         self.tab_settings.topic_refresh_requested.connect(lambda:self.topic_panel.refresh_recommendations())
 
-        self.navigate_to("home")
+        self.navigate_to("content")
 
         if "--check-formats" in sys.argv:
             return
@@ -254,29 +258,11 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self._nav_group.setExclusive(True)
 
         # 작업 순서대로 묶은 메뉴: 만들기 → 올리기 → 관리
-        main_nav = [
-            (None, [("home", "🏠  홈 · 오늘 할 일")]),
-            ("① 캐러셀 만들기", [
-                ("content", "✨  캐러셀 만들기"),
-            ]),
-            ("② 올리기", [
-                ("devices", "📱  폰 연결"),
-                ("upload", "📲  자동 업로드"),
-                ("scheduler", "🤖  예약 자동 제작"),
-            ]),
-            ("③ 관리", [
-                ("dashboard", "📊  진행 · 수익화"),
-                ("cookie", "🍪  쿠키 작업"),
-            ]),
-        ]
-        for group, items in main_nav:
-            if group:
-                lay.addSpacing(8)
-                head = QLabel(group)
-                head.setObjectName("SidebarGroup")
-                lay.addWidget(head)
-            for key, label in items:
-                lay.addWidget(self._make_nav_button(key, label))
+        # 메뉴는 네 개만: 만들기 → 완성본 → 올리기, 그리고 설정
+        for key, label in (("content", "✨  만들기"), ("library", "📁  완성본"), ("devices", "📱  올리기"), ("settings", "⚙️  설정")):
+            btn = self._make_nav_button(key, label)
+            btn.setStyleSheet("font-size:20px;padding:14px 14px")
+            lay.addWidget(btn)
 
         lay.addStretch(1)
 
@@ -287,15 +273,12 @@ class InstaAutoStudioMainWindow(QMainWindow):
         lay.addWidget(div)
         lay.addSpacing(4)
 
-        # 최하단 고정 분리: 완성 폴더 열기 + 연결 · 설정 + 업데이트
-        self.btn_sidebar_open_folder = QPushButton("📂  완성 폴더 열기")
-        self.btn_sidebar_open_folder.setObjectName("NavBtn")
-        self.btn_sidebar_open_folder.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_sidebar_open_folder.clicked.connect(lambda _chk=False: open_folder_in_ui(None, self))
-        lay.addWidget(self.btn_sidebar_open_folder)
-
-        btn_settings = self._make_nav_button("settings", "⚙️  연결 · 설정")
-        lay.addWidget(btn_settings)
+        # 최하단: 지금 쓰는 제작 AI와 업데이트
+        from core import studio_ai as _ai
+        self.lbl_ai_state = QLabel("제작 AI: " + _ai.MODE)
+        self.lbl_ai_state.setWordWrap(True)
+        self.lbl_ai_state.setStyleSheet("color:#C3C9E0;font-size:14px;padding:4px 12px")
+        lay.addWidget(self.lbl_ai_state)
 
         self.btn_update = QPushButton(f"🔄 업데이트 확인 · v{version.APP_VERSION}")
         self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -357,31 +340,37 @@ class InstaAutoStudioMainWindow(QMainWindow):
         lay.addWidget(widget)
         return wrapper
 
+    def _mark_nav(self, page) -> None:
+        for key, btn in self._nav_buttons.items():
+            if self._page_map.get(key) is page:
+                btn.setChecked(True)
+
     def navigate_to(self, target: str | QWidget) -> None:
         if isinstance(target, str):
             page = self._page_map.get(target)
             if page is not None:
                 self.stack.setCurrentWidget(page)
-            btn = self._nav_buttons.get(target)
-            if btn is not None:
-                btn.setChecked(True)
-            if target == "home":
-                self.home_page.refresh_summary()
+                holder, index = self._sub_tab.get(target, (None, 0))
+                if holder is not None:
+                    holder.tabs.setCurrentIndex(index)
+                self._mark_nav(page)
             return
 
         for key, page in self._page_map.items():
             if page is target or widget_contains(page, target):
                 self.stack.setCurrentWidget(page)
-                btn = self._nav_buttons.get(key)
-                if btn is not None:
-                    btn.setChecked(True)
+                tabs = getattr(page, "tabs", None)
+                if tabs is not None:
+                    for k in range(tabs.count()):
+                        if widget_contains(tabs.widget(k), target):
+                            tabs.setCurrentIndex(k)
+                self._mark_nav(page)
                 return
 
     def pack_context(self):
         page=self.stack.currentWidget()
         if page==self._page_map['content']:return self.content_page.currentWidget().pack_context()
-        if page==self._page_map['scheduler']:return self.tab_scheduler.pack_context()
-        if page==self._page_map['home']:return (self.home_page.ed_home_search.text(),)
+        if page==self.publish_page and self.publish_page.tabs.currentWidget() is self.tab_scheduler:return self.tab_scheduler.pack_context()
         return ('',)
 
     def _on_home_oneclick(self) -> None:
