@@ -213,7 +213,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(218)
+        sidebar.setFixedWidth(250)
 
         lay = QVBoxLayout(sidebar)
         lay.setContentsMargins(14, 18, 14, 14)
@@ -257,7 +257,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
         main_nav = [
             (None, [("home", "🏠  홈 · 오늘 할 일")]),
             ("① 캐러셀 만들기", [
-                ("content", "✨  소재 골라 캐러셀 만들기"),
+                ("content", "✨  캐러셀 만들기"),
             ]),
             ("② 올리기", [
                 ("devices", "📱  폰 연결"),
@@ -301,7 +301,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_update.setStyleSheet(
             "QPushButton { background-color: transparent; color: #94A3B8; border: none; "
-            "text-align: left; padding: 6px 12px; font-size: 11px; }"
+            "text-align: left; padding: 6px 12px; font-size: 13px; }"
             "QPushButton:hover { color: #FFFFFF; }"
         )
         self.btn_update.clicked.connect(lambda _chk=False: self.open_update_dialog(None))
@@ -426,7 +426,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
             self.btn_update.setText(f"🟢 새 버전 v{res.latest_version} 업데이트!")
             self.btn_update.setStyleSheet(
                 "QPushButton { background-color: #15803D; color: #FFFFFF; border-radius: 6px; "
-                "text-align: left; padding: 6px 10px; font-size: 11px; font-weight: bold; }"
+                "text-align: left; padding: 6px 10px; font-size: 13px; font-weight: bold; }"
             )
             self.home_page.set_version_status(f"v{res.latest_version} 업데이트!")
             self.open_update_dialog(initial_result=res)

@@ -15,11 +15,11 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEd
 
 from core import kalcopy_channels as kc
 
-PRIMARY = ("QPushButton{background:#5046df;color:white;border:0;border-radius:8px;padding:7px 14px;font-weight:bold}"
+PRIMARY = ("QPushButton{background:#5046df;color:white;border:0;border-radius:8px;padding:10px 18px;font-weight:bold;font-size:16px}"
            "QPushButton:hover{background:#3932b8} QPushButton:disabled{background:#a2acc9}")
-PLAIN = ("QPushButton{background:white;color:#314269;border:1px solid #d1d9ee;border-radius:8px;padding:6px 12px}"
+PLAIN = ("QPushButton{background:white;color:#314269;border:1px solid #d1d9ee;border-radius:8px;padding:9px 16px;font-size:16px}"
          "QPushButton:hover{background:#eeedff} QPushButton:disabled{color:#a2acc9}")
-CHIP = ("QPushButton{background:white;color:#314269;border:1px solid #d1d9ee;border-radius:15px;padding:5px 14px}"
+CHIP = ("QPushButton{background:white;color:#314269;border:1px solid #d1d9ee;border-radius:20px;padding:9px 18px;font-size:17px}"
         "QPushButton:checked{background:#4b43d7;color:white;border:1px solid #413ace;font-weight:bold}"
         "QPushButton:hover:!checked{background:#eeedff}")
 
@@ -61,7 +61,7 @@ class FavoriteBar(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
         lab = QLabel("디자인")
-        lab.setStyleSheet("font-weight:bold;color:#4b43d7")
+        lab.setStyleSheet("font-weight:bold;color:#3a32c4;font-size:17px")
         row.addWidget(lab)
         self.buttons: dict[str, QPushButton] = {}
         for key in ("", *kc.SLOTS):
@@ -101,12 +101,12 @@ class KalcopyBox(QFrame):
     def __init__(self, bar: FavoriteBar, big: bool = False):
         super().__init__()
         self.big = big
-        self.pw, self.ph = (600, 320) if big else (270, 144)
+        self.pw, self.ph = (520, 280) if big else (270, 144)
         self.bar = bar
         self.job: _Job | None = None
         self.setAcceptDrops(True)
         self.setObjectName("KalcopyBox")
-        self.setStyleSheet("#KalcopyBox{background:white;border:1px solid #c7c3ff;border-radius:10px}")
+        self.setStyleSheet("#KalcopyBox{background:white;border:1px solid #c7c3ff;border-radius:10px} #KalcopyBox QLabel{background:transparent}")
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 8, 12, 8)
         if not big:
@@ -117,13 +117,13 @@ class KalcopyBox(QFrame):
         left = QVBoxLayout()
         left.setSpacing(6)
         self.head = QLabel("")
-        self.head.setStyleSheet("font-size:13px;font-weight:bold;color:#4b43d7")
+        self.head.setStyleSheet("font-size:17px;font-weight:bold;color:#3a32c4")
         left.addWidget(self.head)
         ln = QHBoxLayout()
         self.link = QLineEdit()
         self.link.setPlaceholderText("🔗 따라 할 채널의 게시물 링크를 붙여 넣으세요 (안 되면 캡처를 넣거나 이 칸에 끌어다 놓기)")
-        self.link.setMinimumHeight(32)
-        self.link.setStyleSheet("QLineEdit{border:2px solid #8b85f0;border-radius:8px;padding:3px 9px}")
+        self.link.setMinimumHeight(42)
+        self.link.setStyleSheet("QLineEdit{border:2px solid #8b85f0;border-radius:8px;padding:5px 10px;font-size:16px}")
         self.link.returnPressed.connect(self.analyze)
         ln.addWidget(self.link, 1)
         self.btn_caps = QPushButton("캡처 넣기")
@@ -147,7 +147,7 @@ class KalcopyBox(QFrame):
         left.addLayout(acc)
         self.status = QLabel("")
         self.status.setWordWrap(True)
-        self.status.setStyleSheet("color:#505f81")
+        self.status.setStyleSheet("color:#26345a;font-size:16px")
         left.addWidget(self.status)
         left.addStretch(1)
         row.addLayout(left, 1)
@@ -177,7 +177,7 @@ class KalcopyBox(QFrame):
             if idle and not self.status.text().startswith(("✔", "확인 필요")):
                 self.status.setText(f"즐겨찾기 {n} · " + (e.get("summary") or "분석 완료") + " · [이 디자인으로 다음 →]을 누르면 이 템플릿으로 만듭니다.")
             try:
-                self.preview.setPixmap(_pixmap(kc.preview(slot, self.account.text().strip(), width=200 if self.big else 88), self.pw))
+                self.preview.setPixmap(_pixmap(kc.preview(slot, self.account.text().strip(), width=170 if self.big else 88), self.pw))
             except Exception as exc:
                 self.preview.setText(f"미리보기 실패\n{exc}")
         else:

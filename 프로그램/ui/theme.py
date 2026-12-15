@@ -15,7 +15,7 @@ QMainWindow, QWidget {{
     background-color: #F4F6FB;
     color: #1E293B;
     font-family: "Malgun Gothic", "맑은 고딕", sans-serif;
-    font-size: 13px;
+    font-size: 15px;
 }}
 
 /* 좌측 사이드바 */
@@ -29,12 +29,12 @@ QFrame#Sidebar QWidget {{
 }}
 QLabel#SidebarTitle {{
     color: #FFFFFF;
-    font-size: 15px;
+    font-size: 18px;
     font-weight: bold;
 }}
 QLabel#SidebarSub {{
     color: #F59E0B;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: bold;
 }}
 QLabel#SidebarVersion {{
@@ -47,8 +47,8 @@ QFrame#SidebarDivider {{
     border: none;
 }}
 QLabel#SidebarGroup {{
-    color: #8B93B5;
-    font-size: 11px;
+    color: #C3C9E0;
+    font-size: 14px;
     font-weight: bold;
     padding: 2px 6px 0 6px;
 }}
@@ -57,9 +57,9 @@ QPushButton#NavBtn {{
     color: #CBD5E1;
     border: 1px solid transparent;
     border-radius: 10px;
-    padding: 8px 14px;
+    padding: 10px 14px;
     text-align: left;
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 600;
 }}
 QPushButton#NavBtn:hover {{
