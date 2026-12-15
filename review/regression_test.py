@@ -566,6 +566,26 @@ def test_layout() -> None:
         s.goto(3)
         check(s.steps.currentIndex() == 2, "완성본이 없으면 완성 단계로 가지 않음")
         s.goto(0);s.custom = None
+        asked = []
+        old_run = s.panel.run_search
+        s.panel.run_search = lambda q: asked.append(q)
+        s.script.setPlainText("에스파\n플레이리스트")
+        s.use_script()
+        s.panel.run_search = old_run
+        check(asked == ["에스파 플레이리스트"] and s.custom is None and s.steps.currentIndex() == 0,
+              "대본 칸에 짧은 주제만 적으면 막지 않고 그 주제로 새 소재를 검색", str(asked))
+        import types as _ty
+        s.filter.setCurrentText("연예인")
+        s.panel._is_search_mode = True
+        song = _ty.SimpleNamespace(title="에스파 신곡 플레이리스트 반응", source="유튜브 영상 (채널)", source_link="", cmd_id="02",
+                                   is_my_topic=False, mode_label="유튜브 재가공", duplicate_status="중복 없음")
+        old_cls = s.classify
+        s.classify = lambda: None
+        s.receive(_ty.SimpleNamespace(items=[song]))
+        s.classify = old_cls
+        s.panel._is_search_mode = False
+        check(any(t.title == song.title for t in s.rows) and s.filter.currentIndex() == 0,
+              "검색 결과(노래·플레이리스트 등)가 분야 칸(연예인) 때문에 숨지 않음", str(len(s.rows)))
         from core import kalcopy_channels as _kc
         check(_kc.clean_account("https://www.instagram.com/share/EatIMqSok") == "" and _kc.clean_account("@money_note_kr") == "money_note_kr"
               and _kc.clean_account("https://www.instagram.com/money_note_kr/") == "money_note_kr",

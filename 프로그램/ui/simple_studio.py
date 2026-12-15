@@ -244,6 +244,9 @@ class SimpleStudio(QWidget):
         self.pending=tuple(t.title for t in incoming)
         if not incoming:self.routes={}
         self.query.clear()
+        if self.panel._is_search_mode and self.filter.currentIndex():
+            # 검색 결과는 '연예인'·'정보성' 같은 분야 분류가 아직 없다. 분야 칸 때문에 결과가 다 숨지 않게 모든 분야로 보여 준다.
+            self.filter.blockSignals(True);self.filter.setCurrentIndex(0);self.filter.blockSignals(False)
         self.populate()
         if self.isVisible():self.classify()
 
@@ -363,8 +366,15 @@ class SimpleStudio(QWidget):
     def use_script(self):
         text=self.script.toPlainText().strip()
         lines=[x.strip() for x in text.splitlines() if x.strip()]
+        if not text:
+            QMessageBox.information(self,"대본 넣기","대본이나 기사 본문을 붙여 넣거나, 만들고 싶은 주제(예: 에스파 신곡)를 적어 주세요.");return
         if len(lines)<2 or len(text)<40:
-            QMessageBox.information(self,"대본 넣기","첫 줄에 제목, 그 아래에 대본이나 기사 본문을 넣어 주세요.");return
+            # 짧은 낱말만 적었으면 대본이 아니라 '이 주제로 소재를 찾아 달라'는 뜻으로 보고 새 소재를 검색한다.
+            q=" ".join(lines)[:60]
+            self.script.clear()
+            self.query.setText(q);self.search()
+            self.note.setText(f"'{q}'은(는) 대본이 아니라 주제로 보고 새 소재를 찾는 중입니다… 목록에서 하나를 고르세요.")
+            return
         self.custom=Custom(lines[0][:90],"\n".join(lines[1:]))
         self.select();self.goto(1)
 
