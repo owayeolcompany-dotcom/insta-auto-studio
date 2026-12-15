@@ -82,6 +82,12 @@ def fix_keywords(rows):
         words=[w for w in words if len(w)>=2 and w in t and re.search('[가-힣]',w)]
         if words:r['keyword']=max(words,key=lambda w:(len(set(w)&set(kw)),len(w)))
 
+def keep_locked(rows,feedback):
+    """수정 대상이 아닌 장을 AI가 바꿔 보내면 멈추지 않고 이전에 통과한 문장으로 되돌린다."""
+    if not feedback or not feedback.get('locked') or len(rows)!=len(feedback['rows']):return rows
+    old=feedback['rows']
+    return [dict(old[j]) if j in set(feedback['locked']) else r for j,r in enumerate(rows)]
+
 # 마지막 수정에서도 남으면 멈추지 않고 넘어가는 문체 반복 규칙(내용·구조 오류는 그대로 막음)
 SOFT_STYLE=("앞 장과 같은 낱말","바로 앞 장과 같은 끝말")
 
@@ -160,6 +166,7 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         e.dump(work/f'대본_{attempt}.json',data)
         if not data.get('items'):raise ValueError(data.get('reason') or '원문 근거 확인 필요')
         rows=[{k:str(r.get(k) or '').strip() for k in ('text','keyword','scene','person')}|{'end':r.get('end') is True} for r in data['items'] if isinstance(r,dict)]
+        rows=keep_locked(rows,feedback)
         fix_keywords(rows)
         fit_lines(rows)
         e.dump(work/f"배치_{attempt}.json",rows)

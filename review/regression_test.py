@@ -82,6 +82,9 @@ def test_soft_style() -> None:
     except ValueError as exc:
         soft = str(exc)
     check("같은 낱말" in strict and "같은 낱말" not in soft, "같은 낱말 시작: 수정 중엔 지적, 마지막엔 멈추지 않음", f"{strict[:40]} | {soft[:40]}")
+    old = [dict(text="가"), dict(text="나"), dict(text="다")]
+    got = cp.keep_locked([dict(text="A"), dict(text="B"), dict(text="C")], dict(rows=old, locked=[0, 2]))
+    check([x["text"] for x in got] == ["가", "B", "다"], "AI가 고치지 말라는 장을 바꾸면 멈추지 않고 이전 문장으로 되돌림")
     k = [dict(text="①근기법 제60조: 1년 80%\n이상 출근하면 15일 휴가가 생기는데", keyword="유급휴가"), dict(text="퇴사하면 연차 남은 거", keyword="연차")]
     cp.fix_keywords(k)
     check([x["keyword"] for x in k] == ["휴가", "연차"], "강조어가 문장에 없으면 문장 속 비슷한 낱말로 자동 교체", str([x["keyword"] for x in k]))
@@ -351,13 +354,15 @@ def test_layout() -> None:
         w.navigate_to(key)
         if w.stack.currentWidget() is not w._page_map[key]:
             moved.append(key)
-    check(not moved and len(w._nav_buttons) == 9, "메뉴 9개 모두 해당 화면으로 이동", ",".join(moved))
+    check(not moved and len(w._nav_buttons) == 8, "메뉴 8개 모두 해당 화면으로 이동", ",".join(moved))
     # 캐러셀 전문 버전: 릴스·4종 화면과 버튼이 없어야 한다.
     from PySide6.QtWidgets import QPushButton
     visible = [b.text() for b in w.findChildren(QPushButton) if not b.isHidden()]
     check("reels" not in w._page_map and "formats" not in w._page_map and not any("4종" in t or "릴스" in t for t in visible),
           "릴스 · 한 소재로 4종 화면과 버튼 없음", ",".join(t for t in visible if "4종" in t or "릴스" in t))
-    check(len(w.kalcopy_page.slots) == 3, "칼카피 채널 즐겨찾기 3칸")
+    simple = w.tab_content.simple
+    check("kalcopy" not in w._page_map and len(simple.favorites.buttons) == 4 and simple.kalcopy is not None,
+          "칼카피 탭 없이 소재 고르기 화면 안에 즐겨찾기 1·2·3 + 채널 링크 칸")
     # 소재 골라 만들기: 만들기를 누르면 진행 중 표시(움직이는 막대 + 진행 시간)
     import time as _t, types
     from ui.simple_studio import SimpleStudio
@@ -642,24 +647,24 @@ def test_kalcopy_channels(tmp: Path) -> None:
         check(pv.width > 600 and pv.height >= 240, "미리보기 3장(표지·본문·본문)")
         from PySide6.QtWidgets import QApplication
         app = QApplication.instance() or QApplication([])
-        from ui.kalcopy_channels import QuickMake
-        Topic = type("Topic", (), dict(title="연차수당 정산 기준", source="본문", source_link="https://example.com/a", cmd_id="04"))
-        q = QuickMake(lambda: [Topic()])
-        check(q.combo.count() == 2 and q.current_slot() == "fav1", "바로 만들기: 추천 소재 목록 + 분석한 즐겨찾기 자동 선택", str(q.combo.count()))
-        try:
-            q.plan()
-            msg = ""
-        except ValueError as exc:
-            msg = str(exc)
-        check("①" in msg, "소재가 비어 있으면 ① 칸 안내", msg)
-        q.pick_topic(1)
-        q.account.setText("my_account")
-        pl = q.plan()
-        check(pl.template == "fav1" and pl.cid == "04" and "example.com" in pl.text and 9 <= pl.count <= 20 and pl.key == "",
-              "추천 소재 → 칼카피 템플릿으로 바로 만들기 계획", f"{pl.template} {pl.cid} {pl.count}")
+        from ui.kalcopy_channels import FavoriteBar, KalcopyBox
+        bar = FavoriteBar()
+        box = KalcopyBox(bar)
+        check(bar.buttons["fav1"].isChecked() and box.slot() == "fav1" and "⭐1" in bar.buttons["fav1"].text(),
+              "즐겨찾기 버튼: 분석한 칸이 선택되어 있음", bar.buttons["fav1"].text())
+        bar.pick("fav2")
+        check(kc.current() == "" and box.slot() == "fav2" and "즐겨찾기 2" in box.head.text(),
+              "빈 즐겨찾기를 누르면 그 칸에 저장 준비 · 분석 전까지 기본 디자인")
+        bar.pick("")
+        check(kc.current() == "" and box.slot() == "fav2", "기본 디자인 선택 시 새 채널은 첫 빈 칸에 저장")
+        bar.pick("fav1")
+        check(kc.current() == "fav1", "분석한 즐겨찾기를 누르면 그 템플릿으로 만들기")
+        box.link.setText("ftp://x")
+        box.analyze()
+        check("http" in box.status.text() and box.job is None, "잘못된 링크는 안내만 하고 분석하지 않음")
+        box.deleteLater(); bar.deleteLater()
         check(kc.clean_link("share/IEzKVoFJShttps://www.instagram.com/share/IEzKVoFJS") == "https://www.instagram.com/share/IEzKVoFJS",
               "붙여넣다 겹친 링크에서 주소만 꺼냄")
-        q.deleteLater()
         check(kc.label("fav1") == "my_account" and kc.label("fav1", "other") == "other" and kc.label("default", "x") == "",
               "칼카피 이름표만 최종 검수에서 정상 디자인으로 인정")
         from core import card_check

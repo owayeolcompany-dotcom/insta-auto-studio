@@ -79,9 +79,10 @@ class SimpleStudio(QWidget):
         top=line(layout)
         top.addWidget(label("어떤 캐러셀을 만들까요?","font-size:20px;font-weight:bold;color:#192448"),1)
         button(top,"분야별 분석",lambda:benchmark.show(self))
-        button(top,"⭐ 칼카피 채널",lambda:self.window().navigate_to("kalcopy"))
         button(top,"중단 카드 이어서",self.resume_cards)
         self.more=button(top,"기존 카드 편집기",lambda:None)
+        from ui.kalcopy_channels import FavoriteBar,KalcopyBox
+        self.favorites=FavoriteBar();layout.addWidget(self.favorites)
         layout.addWidget(label("1  캐러셀 상태","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
         tabs=line(layout);self.tabs=[]
         for i,name in enumerate(NAMES):
@@ -120,7 +121,11 @@ class SimpleStudio(QWidget):
         layout.addWidget(self.head)
         self.detail=label("","color:#3e4f78")
         layout.addWidget(self.detail)
-        layout.addWidget(label("3  확인하고 만들기 · 처음이면 [첫 장 미리보기]로 먼저 확인","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
+        layout.addWidget(label("3  칼카피 채널 · 따라 할 채널 링크를 넣으면 그 템플릿으로 만듭니다 (안 넣으면 기본 디자인)","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
+        self.kalcopy=KalcopyBox(self.favorites);layout.addWidget(self.kalcopy)
+        self.favorites.picked.connect(lambda _k:self.select())
+        self.kalcopy.changed.connect(lambda:self.select())
+        layout.addWidget(label("4  확인하고 만들기 · 처음이면 [첫 장 미리보기]로 먼저 확인","font-size:13px;font-weight:bold;color:#4b43d7;padding-top:2px"))
         actions=line(layout)
         self.pin=button(actions,"계정 기준 설정",self.set_profile)
         self.edit=button(actions,"설정 바꾸기",self.customize)
@@ -153,6 +158,7 @@ class SimpleStudio(QWidget):
 
     def showEvent(self,event):
         super().showEvent(event)
+        self.favorites.refresh();self.kalcopy.refresh()
         self.classify()
 
     def resume_cards(self):

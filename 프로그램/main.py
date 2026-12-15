@@ -113,9 +113,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.tab_content = ContentTab(topic_panel=self.topic_panel)
         self.content_page = self._build_content_page()
         # 캐러셀 전문 버전: 릴스·한 소재로 4종 화면은 만들지 않는다(가볍게).
-        from ui.kalcopy_channels import KalcopyChannelsPage
-        self.kalcopy_page = KalcopyChannelsPage(
-            topics=lambda: list(getattr(getattr(self.tab_content, "simple", None), "items", None) or []))
+        # 칼카피 채널·즐겨찾기는 [소재 골라 캐러셀 만들기] 화면 안에 들어 있다(따로 탭 없음).
         self.tab_cookie = CookieTab()
         self.tab_upload = UploadTab()
         self.tab_scheduler = SchedulerTab()
@@ -126,7 +124,6 @@ class InstaAutoStudioMainWindow(QMainWindow):
         pages = [
             ("home", self.home_page, False),
             ("content", self.content_page, True),
-            ("kalcopy", self.kalcopy_page, True),
             ("cookie", self.tab_cookie, True),
             ("upload", self.tab_upload, True),
             ("scheduler", self.tab_scheduler, True),
@@ -206,7 +203,8 @@ class InstaAutoStudioMainWindow(QMainWindow):
             self.statusBar().showMessage("소재 검색 또는 제작 중인 탭이 있습니다. 끝난 뒤 닫아 주세요.")
             event.ignore()
             return
-        if self.kalcopy_page.busy():
+        simple = getattr(self.tab_content, "simple", None)
+        if simple is not None and simple.kalcopy.busy():
             self.statusBar().showMessage("칼카피 채널 분석이 끝나면 창을 닫아 주세요.")
             event.ignore()
             return
@@ -260,7 +258,6 @@ class InstaAutoStudioMainWindow(QMainWindow):
             (None, [("home", "🏠  홈 · 오늘 할 일")]),
             ("① 캐러셀 만들기", [
                 ("content", "✨  소재 골라 캐러셀 만들기"),
-                ("kalcopy", "⭐  칼카피 채널 (즐겨찾기 3)"),
             ]),
             ("② 올리기", [
                 ("devices", "📱  폰 연결"),
@@ -496,7 +493,8 @@ def main() -> int:
         # 캐러셀 전문 버전 시작 점검: 릴스·4종 화면이 없고, 칼카피 즐겨찾기 3칸이 있어야 한다.
         if any(k in win._page_map for k in ("reels", "formats")):
             return 7
-        if len(win.kalcopy_page.slots) != 3:
+        simple = getattr(win.tab_content, "simple", None)
+        if simple is None or len(simple.favorites.buttons) != 4 or "kalcopy" in win._page_map:
             return 8
         # Startup checks run in QThreads, so normal event processing must continue until close.
         win.show()
