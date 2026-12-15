@@ -145,7 +145,7 @@ class SettingsTab(QWidget):
         # 상단 요약 헤더 + 빠른 저장/복원 버튼
         header = QHBoxLayout()
         lbl_head = QLabel(
-            "제작 AI 한 곳에만 로그인하세요. 변경 후 모든 설정을 저장하고 작업이 끝나면 앱을 다시 열어 주세요."
+            "제작 AI를 고른 뒤 [모든 설정 저장] → [예]를 누르면 바로 다시 시작해 적용됩니다. 같이 쓰기는 Claude와 Codex 둘 다 로그인해야 합니다."
         )
         lbl_head.setStyleSheet("color: #4338CA; font-weight: bold;")
         lbl_head.setWordWrap(True)
