@@ -44,9 +44,15 @@ def review_sentences(work,source,lines,attempt):
                 size=len(''.join(lines[i].split()))
                 if size>MAX_SPOKEN:bad.append([i+1,f'{question} · 공백 제외 {size}자, {MAX_SPOKEN}자 이내로 줄이거나 두 문장으로 나누세요'])
                 continue
-            choice=answers[f's{i}q{j}']['choice']
-            if choice not in ('yes','no'):raise ValueError('문장 판정 보류')
-            if choice=='yes':bad.append([i+1,question])
+            got=answers.get(f's{i}q{j}') or {}
+            choice=got.get('choice')
+            why=str(got.get('reason') or '').strip()[:160]
+            if choice not in ('yes','no'):
+                # 판단 불가: 사실 질문이면 '자료에 근거 없는 내용'으로 고치게 돌려보내고, 문체 질문이면 문제없음으로 본다.
+                if j!=1:continue
+                bad.append([i+1,f'{question} · 자료에서 확인되지 않는 내용입니다. 지우거나 자료에 있는 사실로 바꾸세요'+(f' ({why})' if why else '')])
+                continue
+            if choice=='yes':bad.append([i+1,question+(f' · {why}' if why else '')])
     e.dump(work/f'판정_{attempt}.json',dict(lines=lines,issues=bad))
     return bad
 

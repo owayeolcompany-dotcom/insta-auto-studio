@@ -845,6 +845,86 @@ def test_sentence_review(tmp: Path) -> None:
     check(all(continuing_ending(t) for t in ("어느 기준을 받게 되는지", "신청일과 무관하게", "예외가 있어", "신청할 수 있도록")), "~는지/~하게/~있어/~도록도 이어지는 끝말로 인정")
     check(not continuing_ending("기준이") and not continuing_ending("가게"), "명사·조사 끝은 여전히 이어지는 말이 아님")
 
+def test_repeat_sentence_not_stop(tmp: Path) -> None:
+    """실제 제작에서 멈춘 경우: 5번 문장 '반복' 지적이 세 번 남아도 제작을 멈추지 않고, 고칠 문장을 분명히 넘긴다."""
+    from core import carousel_policy as cp, four_pack as fp, format_engine as fe, subject_check as sc
+    items = [{"text": "알바도\n실업급여를\n받을 수 있을까?", "keyword": "실업급여", "scene": "편의점 카운터 앞에 서서 앞치마를 두른 20대 아르바이트생", "person": "", "end": True}, {"text": "많은 아르바이트생이\n실업급여를 포기하는데", "keyword": "포기", "scene": "청년이 휴대폰을 내려놓고 고개를 숙인 채 카페 창가에 앉아 있는 모습", "person": "", "end": False}, {"text": "고용보험 미가입이라도\n받을 수 있는 경우가 있음", "keyword": "미가입", "scene": "고용노동부 안내 책자가 놓인 고용센터 접수 창구", "person": "", "end": True}, {"text": "먼저 일한 기간이\n180일 이상이라면", "keyword": "180일", "scene": "근무 일정이 빼곡히 적힌 종이 달력을 손가락으로 짚는 모습", "person": "", "end": False}, {"text": "실업급여 신청 자격을\n갖출 수 있음", "keyword": "자격", "scene": "고용센터 번호표를 뽑고 대기석에 앉아 있는 사람들", "person": "", "end": True}, {"text": "또 회사 사정으로\n그만두게 된다면", "keyword": "회사 사정", "scene": "건물 유리문에 폐업 안내문이 붙어 있는 소규모 가게 외부", "person": "", "end": False}, {"text": "비자발적 이직으로\n인정받을 수 있음", "keyword": "비자발적", "scene": "직원이 사무실에서 사직 관련 서류를 받아 들고 있는 장면", "person": "", "end": True}, {"text": "그런데 고용보험\n가입이 안 됐다면", "keyword": "가입", "scene": "근로계약서 위에 도장을 찍으려는 손과 책상 위 서류 더미", "person": "", "end": False}, {"text": "실제 근무 사실이\n확인되면 소급 인정됨", "keyword": "소급", "scene": "고용센터 직원이 근무 확인 서류를 검토하는 모습", "person": "", "end": True}, {"text": "피보험자격을 소급으로\n인정받을 수 있어서", "keyword": "피보험자격", "scene": "근로자가 고용센터 상담 창구에서 직원과 마주 앉아 대화하는 장면", "person": "", "end": False}, {"text": "실업급여 지급 신청을\n바로 할 수 있으므로", "keyword": "신청", "scene": "고용보험 신청서 양식을 볼펜으로 작성하는 손", "person": "", "end": False}, {"text": "포기하지 말고\n고용센터에 문의해야 함", "keyword": "고용센터", "scene": "고용센터 건물 외관과 정문 입구 안내판", "person": "", "end": True}]
+    sent = []
+    def ask(work, name, payload):
+        sent.append(payload.get("revision"))
+        return dict(topic_title="알바도 실업급여", caption="c", hashtags="", items=json.loads(json.dumps(items)))
+    saved = (fe.ask, sc.plan, fp.review_sentences, cp.history)
+    fe.ask = ask
+    sc.plan = lambda work, source, rows, cap: [r.update(scope={}) for r in rows]
+    fp.review_sentences = lambda work, ctx, lines, attempt: [[5, fp.QUESTIONS[3]]]
+    cp.history = lambda: []
+    try:
+        out = cp.write(tmp, "고용보험 미가입 알바 실업급여\n원문", 12, "02", "")
+    finally:
+        fe.ask, sc.plan, fp.review_sentences, cp.history = saved
+    check(len(out["items"]) == 12, "문장 반복만 남으면 제작 계속 (전에는 '문장 검수 미통과'로 멈춤)")
+    fix = (sent[1] or {}).get("fix") or [{}]
+    check(fix[0].get("sentence") == 5 and "소급" in fix[0].get("text", "") and fix[0].get("rows") == [7, 8],
+          "고쳐 쓰는 AI에게 고칠 문장 글 · 해당 장 번호를 같이 넘김", str(fix)[:120])
+    fp.review_sentences = lambda work, ctx, lines, attempt: [[2, fp.QUESTIONS[1]]]
+    fe.ask, sc.plan, cp.history = ask, (lambda work, source, rows, cap: [r.update(scope={}) for r in rows]), (lambda: [])
+    stopped = False
+    try:
+        cp.write(tmp, "고용보험 미가입 알바 실업급여\n원문", 12, "02", "")
+    except ValueError:
+        stopped = True
+    finally:
+        fe.ask, sc.plan, fp.review_sentences, cp.history = saved
+    check(stopped, "'자료와 다른 사실' 같은 내용 오류는 계속 막음")
+    # 실제 제작에서 멈춘 곳: 검수 AI가 '자료에 근거가 없어 확인 불가'라고 답하면 전체가 멈췄다.
+    saved_d = fp.ai_session.decide
+    def decide(work, name, state, q):
+        got = {k: dict(choice="no") for k in q}
+        got["s1q1"] = dict(choice="unknown", reason="자료에 '알바생이 늘고 있다'는 근거가 없음")
+        got["s2q0"] = dict(choice="unknown")
+        got["policy0"] = dict(choice="unknown"); got["policy1"] = dict(choice="unknown")
+        return got
+    fp.ai_session.decide = decide
+    try:
+        bad = fp.review_sentences(tmp, dict(topic="", previous=[]), ["질문임", "해마다 늘고 있음", "세 번째 문장임"], 9)
+    finally:
+        fp.ai_session.decide = saved_d
+    check(len(bad) == 1 and bad[0][0] == 2 and "자료에서 확인되지 않는" in bad[0][1] and "알바생" in bad[0][1],
+          "'확인 불가'는 멈추지 않고: 사실 질문이면 근거 없는 문장으로 고치게, 문체 질문이면 통과", str(bad)[:120])
+    rows2 = json.loads(json.dumps(items))
+    rows2[1]["text"] = "많은\n알바생이"; rows2[1]["keyword"] = "알바생이"
+    def try_blocks(soft):
+        try:
+            cp.blocks(rows2, 12, soft=soft)
+            return "ok"
+        except ValueError as exc:
+            return str(exc)
+    check("연결 오류" in try_blocks(False) and "연결 오류" not in try_blocks(True),
+          "조사로 끊긴 장(알바생이)은 처음엔 고치게 하고, 뒤쪽 기회에서는 이어지는 말로 인정", try_blocks(True)[:60])
+    check(cp.LAST == 5, "대본 수정 기회 5번 (형식 수정에 다 써서 멈추지 않게)")
+    # 실제 제작에서 두 번째로 멈춘 곳: 다 그린 뒤 AI가 '정렬 1건 불일치' 의견을 내면 전체가 멈췄다.
+    from core import channel_style as cs
+    from PIL import Image
+    pics = []
+    for k in range(9):
+        q = tmp / f"s{k:02d}.jpg"
+        Image.new("RGB", (108, 135), (20, 20, 40)).save(q)
+        pics.append(q)
+    old_ask = fe.ask
+    fe.ask = lambda *a, **k: {"match": False, "reason": "레이아웃 정렬 스펙 불일치 1건"}
+    try:
+        cs.review(tmp, "1.3", pics, ["가"] * 9, advisory=True)
+        kept = json.loads((tmp / "channel_review.json").read_text("utf8"))
+        blocked = False
+        try:
+            cs.review(tmp, "1.3", pics, ["가"] * 9)
+        except ValueError:
+            blocked = True
+    finally:
+        fe.ask = old_ask
+    check(kept.get("passed") is True and "정렬" in kept.get("advisory_note", "") and blocked,
+          "새 만들기: AI 디자인 의견은 기록만 하고 멈추지 않음 (예전 경로는 그대로)")
+
 def test_korean_people_and_single_route(tmp: Path) -> None:
     """한국 소재는 어느 모드든 서양인 사진으로 때우지 않음 · 같은 사진 검사 두 번 안 함 · 추천 카드도 새 만들기 화면으로."""
     from core import stock_video as sv, format_engine as fe
@@ -1233,7 +1313,7 @@ def test_policy_photo_fallback(tmp: Path) -> None:
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo, test_korean_people_and_single_route]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo, test_korean_people_and_single_route, test_repeat_sentence_not_stop]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

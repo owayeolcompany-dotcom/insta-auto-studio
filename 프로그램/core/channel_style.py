@@ -114,7 +114,8 @@ def compose(image,text,k,fmt=1,scale=1,overlay=False,limit=None):
         d.text((x,top+j*step),line,font=font,fill=p['accent'] if j==0 else 'white',anchor='mt' if center else 'lt')
     return bg
 
-def review(folder,key,paths,lines,video=None):
+def review(folder,key,paths,lines,video=None,advisory=False):
+    """advisory=True: 프로그램이 규칙대로 그린 캐러셀이라 AI 디자인 의견은 기록만 하고 멈추지 않는다(파일이 바뀐 경우만 막음)."""
     if not key:return
     from core.format_engine import ask,digest
     from core.comfort_reels import _run_ffmpeg_cmd
@@ -147,6 +148,9 @@ def review(folder,key,paths,lines,video=None):
     same=hashes==[digest(f) for f in files]
     passed=same and result.get('match') is True and isinstance(result.get('reason'),str) and bool(result['reason'].strip())
     record=dict(style=spec,sha256=hashes,unchanged=same,result=result,passed=passed)
+    if advisory and same and not passed:
+        record.update(passed=True,advisory_note='AI 디자인 의견(참고용) · '+str(result.get('reason') or '')[:300])
+        passed=True
     (review_dir/'result.json').write_text(json.dumps(record,ensure_ascii=False,indent=2),'utf8')
     if passed and not video:
         record["files"]=[f.name for f in files]

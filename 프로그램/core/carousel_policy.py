@@ -88,8 +88,16 @@ def keep_locked(rows,feedback):
     old=feedback['rows']
     return [dict(old[j]) if j in set(feedback['locked']) else r for j,r in enumerate(rows)]
 
+# 문장 검수에서 내용이 아닌 문체 지적(어색함·길이·반복). 마지막까지 남아도 제작을 멈추지 않는다.
+from core.four_pack import QUESTIONS as _Q
+STYLE_ONLY=(_Q[0],_Q[2],_Q[3])
+
 # 마지막 수정에서도 남으면 멈추지 않고 넘어가는 문체 반복 규칙(내용·구조 오류는 그대로 막음)
 SOFT_STYLE=("앞 장과 같은 낱말","바로 앞 장과 같은 끝말")
+# 대본 수정 기회. 형식 수정에 기회를 다 써서 문장 검수가 한 번만 도는 일을 막으려고 5번으로 늘렸다.
+LAST=5
+# 뒤쪽 기회에서는 조사로 끊긴 장(알바생이 / 이유로 / 조에는)도 다음 장으로 이어지는 말로 본다.
+PARTICLE=re.compile(r"(이|가|은|는|을|를|에|에는|에서|으로|로|와|과|도|만|의|에게|께서|부터|까지|보다|처럼|이나|나)$")
 
 PLAYLIST=re.compile(r"플레이\s*리스트|playlist|노래\s*모음|곡\s*모음|명곡\s*모음|띵곡|노동요|드라이브\s*(?:노래|음악)|들으면\s*좋은\s*노래",re.I)
 
@@ -143,7 +151,7 @@ def blocks(rows,n,soft=False,playlist=False):
             if len(part)>3 or not tail or not is_final_ending(tail):
                 raise ValueError(f"{j+1}장 문장 종결 오류 · 한 문장은 3장까지만 이어 쓰고, 문장이 끝나는 장은 함/됨/했음/임처럼 끝내세요. 현재 끝말: '{tail[-3:]}'")
             result.append(part);part=[]
-        elif len(part)>=3 or not continuing_ending(tail):
+        elif len(part)>=3 or not (continuing_ending(tail) or (soft and PARTICLE.search(tail))):
             raise ValueError(f"{j+1}장 연결 오류 · 문장 중간 장은 ~고/~는데/~면/~지만/~어도/~는지처럼 이어지는 말로 끝내고, 세 번째 장까지 문장을 끝내세요. 현재 끝말: '{tail[-3:]}'")
     if part:raise ValueError("마지막 문장 미완성")
     return result
@@ -186,9 +194,9 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
     e.dump(work/'명령.json',rules)
     schema=dict(topic_title='',caption='',hashtags='',items=[dict(text='',keyword='',scene='',person='',end=False)],reason='')
     feedback=None
-    for attempt in range(4):
-        if progress and attempt:progress(f"대본 형식·내용 수정 {attempt}/3")
-        payload=dict(task='AI 대본 작성. 원문 명령의 제작 규칙에 맞춰 JSON으로만 응답. 특정 인물이 핵심이면 표지와 그 인물 등장 장의 person은 정확한 이름 | 소속. 포스터·공식 공지나 장소 장에는 원문 행사 고유명과 보여줄 사실을 scene에 명시. 원문이 뒷받침하지 않으면 보류. 제목이 약속한 답과 구체적인 조치까지 본문에서 완결한다. 수정 시 지적받은 문장만 바꾼다.',rules=rules,source=source,schema=schema,revision=feedback)
+    for attempt in range(LAST+1):
+        if progress and attempt:progress(f"대본 형식·내용 수정 {attempt}/{LAST}")
+        payload=dict(task='AI 대본 작성. 원문 명령의 제작 규칙에 맞춰 JSON으로만 응답. 특정 인물이 핵심이면 표지와 그 인물 등장 장의 person은 정확한 이름 | 소속. 포스터·공식 공지나 장소 장에는 원문 행사 고유명과 보여줄 사실을 scene에 명시. 원문이 뒷받침하지 않으면 보류. 제목이 약속한 답과 구체적인 조치까지 본문에서 완결한다. 수정 시 지적받은 문장만 바꾼다. revision.fix가 있으면 그 rows(0부터 센 items 번호)의 text는 반드시 지금과 다른 글로 고쳐 쓴다: 반복이면 앞 문장에 없는 원문 속 다른 사실이나 다음 행동으로 바꾸고, 어색하면 자연스러운 한국어로 바꾼다. 나머지 items는 글자 하나 바꾸지 않고 그대로 보낸다.',rules=rules,source=source,schema=schema,revision=feedback)
         data=e.ask(work,'draft_'+str(attempt),payload)
         e.dump(work/f'대본_{attempt}.json',data)
         if not data.get('items'):raise ValueError(data.get('reason') or '원문 근거 확인 필요')
@@ -198,7 +206,7 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         fit_lines(rows)
         e.dump(work/f"배치_{attempt}.json",rows)
         try:
-            groups=blocks(rows,n,soft=attempt==3,playlist=playlist)
+            groups=blocks(rows,n,soft=attempt>=LAST-2,playlist=playlist)
             from core.carousel_maker import find_korean_bold_font,_load_font
             font=_load_font(find_korean_bold_font(),40)
             for number,r in enumerate(rows,1):
@@ -207,7 +215,7 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
             if feedback and feedback.get('locked') and any(rows[j]!=feedback['rows'][j] for j in feedback['locked']):
                 raise ValueError("수정 대상 외 문장 변경")
         except ValueError as exc:
-            if attempt==3:raise ValueError(f"자동 수정 후에도 형식 미충족 · {exc} · {work}") from exc
+            if attempt==LAST:raise ValueError(f"자동 수정 후에도 형식 미충족 · {exc} · {work}") from exc
             if feedback and feedback.get('locked'):feedback['format']=str(exc)
             else:feedback=dict(rows=rows,format=str(exc))
             continue
@@ -219,7 +227,7 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         reviewed=copy.deepcopy(rows)
         try:subject_check.plan(work,source,reviewed,data.get("caption",""))
         except subject_check.Incomplete as exc:
-            if attempt==3:raise
+            if attempt==LAST:raise
             feedback=dict(rows=rows,format=str(exc))
             continue
         context=dict(visual_scope=[r["scope"] for r in reviewed],material=source,topic=topic,previous=history(),reveal_start=n*2//3+1,slides=[r['text'] for r in rows])
@@ -230,12 +238,13 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
             for r in reviewed:r["playlist"]=True
         if not issues:
             return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
-        # 마지막 수정에서도 '조금 길다'만 남았으면 제작을 멈추지 않는다(길이는 읽기 편의 문제라 내용 오류가 아님).
-        if attempt==3 and all(str(msg).startswith(four_pack.QUESTIONS[four_pack.LONG]) for _,msg in issues):
+        # 마지막 수정에서도 문체 문제(어색함·길이·반복)만 남았으면 제작을 멈추지 않는다. 사실 오류는 그대로 막는다.
+        if attempt==LAST and all(str(msg).startswith(STYLE_ONLY) for _,msg in issues):
             return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
-        if attempt==3:raise ValueError('AI 문장 검수 미통과 · '+str(issues))
+        if attempt==LAST:raise ValueError('AI 문장 검수 미통과 · '+str(issues))
         bad={j for k,_ in issues for j in groups[k-1]}
-        feedback=dict(rows=rows,issues=issues,groups=groups,locked=sorted(set(range(n))-bad))
+        fix=[dict(sentence=k,text=lines[k-1],before=lines[k-2] if k>1 else '',rows=groups[k-1],problem=str(msg)) for k,msg in issues]
+        feedback=dict(rows=rows,issues=issues,groups=groups,fix=fix,locked=sorted(set(range(n))-bad))
     raise ValueError('캐러셀 확인 필요')
 
 def finish(folder,files,texts,topic='',images=None,rows=None,label='',text_card=False,plain_cards=()):

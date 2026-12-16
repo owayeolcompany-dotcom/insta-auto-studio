@@ -478,7 +478,7 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
                     data['hashes'][p.name]=digest(p)
                     data['rows']=rows
                     dump(manifest,data)
-    cs.review(dest,cs.ref_id(ref),[dest/f'{n:02d}.jpg' for n in range(1,len(rows)+1)],[r['text'] for r in rows])
+    cs.review(dest,cs.ref_id(ref),[dest/f'{n:02d}.jpg' for n in range(1,len(rows)+1)],[r['text'] for r in rows],advisory=True)
     if checked and (any(digest(dest/name)!=value for name,value in data["hashes"].items()) or
                     any(signature(i,r)!=r['signature'] for r in rows)):
         raise ValueError("검수 후 변경된 파일이 있어 완성을 보류합니다.")
