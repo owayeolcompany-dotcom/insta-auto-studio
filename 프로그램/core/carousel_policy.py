@@ -156,6 +156,23 @@ def blocks(rows,n,soft=False,playlist=False):
     if part:raise ValueError("마지막 문장 미완성")
     return result
 
+FOREIGN=re.compile(r"미국|일본|중국|영국|프랑스|독일|캐나다|호주|베트남|태국|인도|러시아|유럽|해외|외국|할리우드|미국인|일본인|중국인|외국인")
+
+def place(rows,data,source):
+    """사진 속 나라는 장마다 따로 정하지 않고 캐러셀 전체로 한 번 정한다.
+    장마다 문장 한 줄로 정했더니 '인터넷으로 접수 가능' 같은 장은 나라 상관없음이 되어 한국 소재에 서양인 사진이 들어갔다."""
+    got=str(data.get('photo_setting') or '').strip().lower()
+    country=' '.join(str(data.get('photo_country') or '').split())[:30]
+    text=str(source or '')
+    head=text.strip().splitlines()[0] if text.strip() else ''
+    hangul=len(re.findall(r'[가-힣]',text))>=10
+    if got.startswith('foreign') and country:setting='foreign'
+    elif hangul and not FOREIGN.search(head):setting,country='korea',''
+    elif got.startswith('korea'):setting,country='korea',''
+    else:setting,country='none',''
+    for r in rows:r.update(photo_setting=setting,photo_country=country)
+    return setting
+
 def history():
     from core.storage import read_used_topics_rows
     return [x[3] for x in read_used_topics_rows() if len(x)>3 and x[3] and x[3]!='-']
@@ -192,7 +209,9 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         rules["layout"]["recommended_end_true"]=list(range(1,n+1))
         rules["priority"]+=" 이 소재는 노래 모음(플레이리스트)이다. rules.playlist 구성을 최우선으로 따른다. 사진은 그 가수 본인의 실제 무대·공식 사진만(이름 확인된 기사 사진), AI로 사람을 만들지 않는다. 앨범 표지 이미지는 쓰지 않는다."
     e.dump(work/'명령.json',rules)
-    schema=dict(topic_title='',caption='',hashtags='',items=[dict(text='',keyword='',scene='',person='',end=False)],reason='')
+    schema=dict(topic_title='',caption='',hashtags='',items=[dict(text='',keyword='',scene='',person='',end=False)],reason='',
+                photo_setting='korea/foreign/none · 캐러셀 전체 사진 속 사람·장소의 나라. 한국 독자를 위한 한국 제도·생활·한국 사람 이야기면 korea, 외국 나라·외국 사람 이야기면 foreign',
+                photo_country='foreign일 때 영어 나라 이름')
     feedback=None
     for attempt in range(LAST+1):
         if progress and attempt:progress(f"대본 형식·내용 수정 {attempt}/{LAST}")
@@ -237,9 +256,11 @@ def write(work,source,n=COUNT,cid="02",topic="",progress=None,style=""):
         if playlist:
             for r in reviewed:r["playlist"]=True
         if not issues:
+            place(reviewed,data,source)
             return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
         # 마지막 수정에서도 문체 문제(어색함·길이·반복)만 남았으면 제작을 멈추지 않는다. 사실 오류는 그대로 막는다.
         if attempt==LAST and all(str(msg).startswith(STYLE_ONLY) for _,msg in issues):
+            place(reviewed,data,source)
             return dict(items=reviewed,caption=str(data.get('caption') or ''),hashtags=str(data.get('hashtags') or ''),topic_title=str(data.get('topic_title') or title),mode=mode(cid),topic=topic,log=str(work))
         if attempt==LAST:raise ValueError('AI 문장 검수 미통과 · '+str(issues))
         bad={j for k,_ in issues for j in groups[k-1]}

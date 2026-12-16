@@ -202,7 +202,8 @@ def _picture_once(work,i,row,ref,feedback):
             # 기사 사진이 없으면(정책·생활 정보처럼 기사에 사진이 없는 소재) 문장 장면에 맞는 무료 실사 사진(Pexels·Pixabay)을 찾는다.
             from core import stock_video
             try:
-                stock=stock_video.find_photo(dest,text,scene=row.get('scene',''),topic=row.get('source_title',''),feedback=feedback,exclude=set(row.get('skip_hashes',[])),korean=ai_session.CAN_DRAW)
+                stock=stock_video.find_photo(dest,text,scene=row.get('scene',''),topic=row.get('source_title',''),feedback=feedback,exclude=set(row.get('skip_hashes',[])),korean=ai_session.CAN_DRAW,
+                                             place=row.get('photo_setting',''),place_country=row.get('photo_country',''))
             except Exception as exc:
                 dump(dest/'무료사진_건너뜀.json',dict(reason=str(exc)));stock=None
             if stock:return stock
@@ -456,7 +457,13 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
         raise ValueError('검수 중 파일이 변경되었습니다.')
     if checked:
         from core.carousel_policy import finish as check_set
-        for attempt in range(3):
+        def to_plain(j,why):
+            # 다시 찾은 사진도 떨어지거나 시트 검수 기회를 다 쓰면, 멈추지 않고 그 장만 글 카드로 만든다.
+            from core.four_pack import plain_card
+            r=rows[j]
+            r.update(image=plain_card(work,j,"#1F2A44"),reason="사진 못 찾음 → 글 카드 · "+str(why)[:200],evidence="",no_photo=True)
+            r['signature']=signature(i,r)
+        for attempt in range(4):
             progress(f"전체 시트 검수 · {attempt+1}차")
             try:
                 check_set(dest,[dest/f'{k+1:02d}.jpg' for k in range(len(rows))],[r['text'] for r in rows],rows[0].get('account_topic',''),[r['image'] for r in rows],rows,
@@ -464,16 +471,23 @@ def finish(work,i,rows,caption,ref,progress,*,mark_complete=True,repair=None):
                           plain_cards=[k for k,r in enumerate(rows) if r.get('no_photo')])
                 break
             except RejectedPhotos as exc:
-                if not repair or attempt==2:raise
+                if not repair or i!=1 or attempt==3:raise
                 for j,why in exc.issues.items():
                     r=rows[j]
                     if r.get('no_photo'):continue
-                    if not repair(j,why):raise
+                    if attempt==2 or not repair(j,why):to_plain(j,why)
                     p=dest/f'{j+1:02d}.jpg'
                     p.rename(work/f"rejected_{j+1}_{uuid.uuid4().hex[:8]}.jpg")
                     render(i,r,ref).save(p,quality=95,subsampling=0)
-                    reason=('사진 못 찾음 → 글 카드' if r.get('no_photo') else
-                            check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'),stock=general(i,r)))
+                    reason='사진 못 찾음 → 글 카드'
+                    if not r.get('no_photo'):
+                        try:
+                            reason=check_photo(dest,i,r['text'],p,r['person'],r.get('evidence',''),r.get('cast',''),scope=r.get('scope'),stock=general(i,r))
+                        except VisualMismatch as bad:
+                            to_plain(j,bad)
+                            p.rename(work/f"rejected_{j+1}_{uuid.uuid4().hex[:8]}.jpg")
+                            render(i,r,ref).save(p,quality=95,subsampling=0)
+                            reason='사진 못 찾음 → 글 카드 · 다시 찾은 사진도 맞지 않음'
                     review[j]['reason']=reason
                     data['hashes'][p.name]=digest(p)
                     data['rows']=rows

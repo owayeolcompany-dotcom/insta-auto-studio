@@ -902,6 +902,48 @@ def test_repeat_sentence_not_stop(tmp: Path) -> None:
     check("연결 오류" in try_blocks(False) and "연결 오류" not in try_blocks(True),
           "조사로 끊긴 장(알바생이)은 처음엔 고치게 하고, 뒤쪽 기회에서는 이어지는 말로 인정", try_blocks(True)[:60])
     check(cp.LAST == 5, "대본 수정 기회 5번 (형식 수정에 다 써서 멈추지 않게)")
+    # 실제 제작(기초연금)에서 사진 한 장에 2~3분: 후보를 한 장씩 차례로 AI 검사했다. 이제 동시에 검사하고 순위 높은 통과 사진을 쓴다.
+    import time as _time
+    from PIL import Image
+    from core import stock_video as sv, image_pipeline as ip, media_fetcher as mf, card_check as cc
+    saved_sv = (sv.keys, sv.make_query, ip.search_pixabay, ip.search_openverse, mf._download_and_validate_image, cc.quality, fe.check_photo, sv.korean_first, sv._pace)
+    def fake_dl(url, p, seen, timeout=12):
+        Image.new("RGB", (900, 1200), (int(url[-1]) * 40, 90, 90)).save(p)
+        return True
+    def fake_check(dest, i, text, p, person, source, **k):
+        _time.sleep(0.6)
+        if source.endswith("1"):
+            raise fe.VisualMismatch("검수 불합격 · 주제와 무관")
+        return "통과 " + source[-1]
+    sv.keys = lambda: {"pixabay": "x"}
+    sv.make_query = lambda *a, **k: ("office worker", "", "none", "")
+    ip.search_pixabay = lambda q, key, n, **k: [ip.Cand("Pixabay", f"https://x/{j}") for j in (1, 2, 3, 4)]
+    ip.search_openverse = lambda q, n: []
+    mf._download_and_validate_image = fake_dl
+    cc.quality = lambda p: ""
+    fe.check_photo = fake_check
+    sv._pace = lambda s: None
+    sv.reset_claims()
+    t0 = _time.monotonic()
+    try:
+        got = sv.find_photo(tmp, "사무실에서 일하는 직장인", topic="")
+    finally:
+        sv.keys, sv.make_query, ip.search_pixabay, ip.search_openverse, mf._download_and_validate_image, cc.quality, fe.check_photo, sv.korean_first, sv._pace = saved_sv
+    spent = _time.monotonic() - t0
+    check(got is not None and got[1] == "통과 2" and spent < 1.8,
+          "후보 사진 4장을 동시에 검사(차례로 하면 2.4초 → 0.6초대) · 1순위가 떨어지면 2순위 사용", f"{spent:.1f}s {got}")
+    # 실제 제작(장기요양)에서 서양인 사진: 나라를 장마다 문장 한 줄로 정해 '인터넷 접수 가능' 같은 장이 '상관없음'이 됐다.
+    src = "부모님 장기요양등급, 어떻게 신청할까?\n국민건강보험공단 안내 · 노인장기요양보험법 제13조\n만 65세 이상이면 신청할 수 있습니다."
+    rows3 = [dict(text="a"), dict(text="b")]
+    s1 = cp.place(rows3, {"photo_setting": "none"}, src)
+    s2 = cp.place([dict()], {"photo_setting": "foreign", "photo_country": "United States"}, "테일러 스위프트 미국 공연 반응\n해외 매체 보도 내용 정리입니다")
+    s3 = cp.place([dict()], {}, "미국 대선 결과 정리\n미국 언론 보도를 한국어로 정리합니다")
+    check(s1 == "korea" and all(r["photo_setting"] == "korea" for r in rows3) and s2 == "foreign" and s3 == "none",
+          "사진 나라는 캐러셀 전체로 한 번: 한국 소재면 AI가 '상관없음'이라 해도 모든 장 한국 사람만 · 외국 소재는 그 나라", f"{s1} {s2} {s3}")
+    import inspect
+    fsrc = inspect.getsource(sv.find_photo)
+    check('place == "korea"' in fsrc and "place=row.get('photo_setting'" in inspect.getsource(fe),
+          "사진 찾기에 캐러셀 전체 나라가 전달되어 장별 판단보다 우선")
     # 실제 제작에서 두 번째로 멈춘 곳: 다 그린 뒤 AI가 '정렬 1건 불일치' 의견을 내면 전체가 멈췄다.
     from core import channel_style as cs
     from PIL import Image

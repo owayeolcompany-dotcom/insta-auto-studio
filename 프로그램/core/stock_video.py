@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 import time
 import json
 import re
@@ -254,8 +255,13 @@ def _pace(gap: float = 1.0) -> None:
         _PACE_LAST[0] = time.monotonic()
 
 
+# 사진 검사 AI를 동시에 너무 많이 띄우지 않는다(장 3개 × 후보 4장 = 12개가 되면 PC가 느려짐).
+_CHECKS = threading.BoundedSemaphore(6)
+
+
 def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedback: str = "",
-               exclude: Optional[set] = None, tries: int = 4, korean: bool = False) -> Optional[tuple[str, str, str]]:
+               exclude: Optional[set] = None, tries: int = 4, korean: bool = False,
+               place: str = "", place_country: str = "") -> Optional[tuple[str, str, str]]:
     """영상이 없을 때 실제 사진을 찾는다. Pexels·Pixabay 키가 있으면 거기서, 없어도 Openverse(상업적 이용 가능 사진)에서 찾는다."""
     from core import format_engine as e
     from core import image_pipeline as ip
@@ -285,6 +291,11 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
             query, category, got_setting, got_country = make_query(dest, text, scene, topic, (feedback + (" · 이미 쓴 검색어(다른 말로 바꿀 것): " + ", ".join(used) if used else "")).strip(" ·"), with_setting=True)
             if attempt == 0:
                 setting, country = got_setting, got_country
+                # 캐러셀 전체로 정한 나라가 있으면 장마다 정한 값보다 우선한다(한국 소재의 모든 장에 한국 사람만).
+                if place == "korea":
+                    setting, country = "korea", ""
+                elif place == "foreign" and place_country:
+                    setting, country = "foreign", place_country
             log.append(dict(attempt=attempt + 1, query=query, category=category, setting=setting, country=country))
         else:
             query, category = reuse[attempt - 3]
@@ -325,6 +336,8 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
         if len(cands) < tries:
             # 결과가 적으면 다음 시도에서 더 흔한 단어로 넓혀 찾게 한다.
             feedback = f"'{query}' 검색 결과가 {len(cands)}장뿐 · 더 흔하고 넓은 영어 단어 2~3개로 바꿀 것"
+        # 후보를 먼저 내려받고(사이트 간격 지킴), AI 검사는 동시에 한다. 한 장씩 차례로 검사하면 한 장에 2~3분 걸렸다.
+        ready = []
         for c in cands[:tries]:
             tried.add(c.url)
             n += 1
@@ -354,22 +367,47 @@ def find_photo(work: Path, text: str, *, scene: str = "", topic: str = "", feedb
                         release(h)
                     log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=str(bad)[:200]))
                     continue
-                source = f"{c.source} · {c.url}"
-                # 한국 소재면 어느 모드든 한국 사람·한국 현장만, 외국 소재면 그 나라만 통과(모드와 상관없이 같은 기준).
-                reason = e.check_photo(dest, 0, text, p, "", source, stock=True, korean=setting == "korea",
-                                       country=country if setting == "foreign" else "")
-                log[-1]["used"] = source
-                if topic and (query, category) not in GOOD_QUERIES.setdefault(topic, []):
-                    GOOD_QUERIES[topic].append((query, category))
-                e.dump(dest / "무료사진검색.json", log)
-                return str(p), reason, source
+                ready.append((c, p, h))
             except Exception as exc:
                 if h:
                     release(h)
-                feedback = str(exc)[:200]
+                log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=str(exc)[:200]))
+
+        def judge(item):
+            c, p, _h = item
+            with _CHECKS:
+                # 한국 소재면 어느 모드든 한국 사람·한국 현장만, 외국 소재면 그 나라만 통과(모드와 상관없이 같은 기준).
+                return e.check_photo(dest, 0, text, p, "", f"{c.source} · {c.url}", stock=True, korean=setting == "korea",
+                                     country=country if setting == "foreign" else "")
+
+        results = []
+        if ready:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=len(ready)) as ex:
+                futures = [ex.submit(judge, item) for item in ready]
+                for f in futures:
+                    try:
+                        results.append((True, f.result()))
+                    except Exception as exc:
+                        results.append((False, exc))
+        winner = None
+        for (c, p, h), (passed, value) in zip(ready, results):
+            source = f"{c.source} · {c.url}"
+            if passed and winner is None:
+                winner = (str(p), value, source)
+                continue
+            release(h)
+            if not passed:
+                feedback = str(value)[:200]
                 log[-1].setdefault("rejected", []).append(dict(source=c.source, reason=feedback))
-                pool.append((p, f"{c.source} · {c.url}", feedback))
-                logging.info("무료 사진 후보 불합격: %s", exc)
+                pool.append((p, source, feedback))
+                logging.info("무료 사진 후보 불합격: %s", value)
+        if winner:
+            log[-1]["used"] = winner[2]
+            if topic and (query, category) not in GOOD_QUERIES.setdefault(topic, []):
+                GOOD_QUERIES[topic].append((query, category))
+            e.dump(dest / "무료사진검색.json", log)
+            return winner
     # korean: 기준에 못 미친 사진으로 때우지 않는다(서양인 사진이 들어감). 새로 만드는 쪽으로 넘긴다.
     if setting == "korea":
         # 서양인이 보여 '한국 아님'으로 떨어진 사진은 마지막 고르기 후보에서도 뺀다.
