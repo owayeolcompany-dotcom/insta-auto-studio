@@ -122,11 +122,13 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.tab_settings = SettingsTab()
 
         # 단순한 메뉴 4개: 만들기 · 완성본 · 올리기 · 설정. 홈 화면은 없애고 켜면 바로 만들기.
-        from ui.simple_pages import LibraryPage, TabbedPage
-        self.library_page = LibraryPage(go_upload=lambda: self.navigate_to("upload"))
+        from ui.simple_pages import LibraryPage, PublishSimple, TabbedPage
+        self.library_page = LibraryPage(go_upload=lambda f: self._on_go_upload_with_folder(str(f)))
+        self.publish_simple = PublishSimple(self.tab_devices, self.tab_upload, show_detail=lambda k: self.navigate_to(k))
         self.publish_page = TabbedPage(
-            "인스타에 올리기", "순서대로 하면 됩니다: ① 폰 연결 → ② 올리기.  시간을 정해 자동으로 하려면 ③ 예약.",
-            [("① 폰 연결", self.tab_devices), ("② 올리기", self.tab_upload), ("③ 예약 (선택)", self.tab_scheduler)])
+            "인스타에 올리기", "위에서 아래로 ① 폰 연결 → ② 완성본 고르기 → ③ 올리기만 하면 됩니다.",
+            [("📱 올리기", self.publish_simple), ("폰 연결 자세히", self.tab_devices),
+             ("업로드 자세히", self.tab_upload), ("⏰ 예약", self.tab_scheduler)])
         self.setup_page = TabbedPage(
             "설정", "제작 AI 연결과 기타 도구입니다. 평소에는 들어올 일이 거의 없어요.",
             [("연결 · 설정", self.tab_settings), ("진행 기록", self.tab_dashboard), ("쿠키 작업", self.tab_cookie)])
@@ -136,8 +138,10 @@ class InstaAutoStudioMainWindow(QMainWindow):
         # 예전 이름으로 불러도 새 화면의 해당 탭으로 간다.
         self._page_map.update(home=content_wrapped, content=content_wrapped, library=self.library_page,
                               devices=self.publish_page, upload=self.publish_page, scheduler=self.publish_page,
+                              upload_detail=self.publish_page,
                               settings=self.setup_page, dashboard=self.setup_page, cookie=self.setup_page)
-        self._sub_tab = dict(devices=(self.publish_page, 0), upload=(self.publish_page, 1), scheduler=(self.publish_page, 2),
+        self._sub_tab = dict(upload=(self.publish_page, 0), devices=(self.publish_page, 1),
+                             upload_detail=(self.publish_page, 2), scheduler=(self.publish_page, 3),
                              settings=(self.setup_page, 0), dashboard=(self.setup_page, 1), cookie=(self.setup_page, 2))
 
         root_layout.addWidget(self.stack, 1)
@@ -259,7 +263,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
 
         # 작업 순서대로 묶은 메뉴: 만들기 → 올리기 → 관리
         # 메뉴는 네 개만: 만들기 → 완성본 → 올리기, 그리고 설정
-        for key, label in (("content", "✨  만들기"), ("library", "📁  완성본"), ("devices", "📱  올리기"), ("settings", "⚙️  설정")):
+        for key, label in (("content", "✨  만들기"), ("library", "📁  완성본"), ("upload", "📱  올리기"), ("settings", "⚙️  설정")):
             btn = self._make_nav_button(key, label)
             btn.setStyleSheet("font-size:20px;padding:14px 14px")
             lay.addWidget(btn)
@@ -428,10 +432,11 @@ class InstaAutoStudioMainWindow(QMainWindow):
 
     def _on_upload_command(self, payload: dict) -> None:
         self.tab_upload.enqueue_from_command(payload, auto_start=bool(payload.get("folder_path")))
-        self.navigate_to("upload")
+        self.navigate_to("upload_detail")
 
     def _on_go_upload_with_folder(self, folder_path: str) -> None:
         self.tab_upload.select_folder(folder_path)
+        self.publish_simple.choose(folder_path)
         self.navigate_to("upload")
 
     def _on_scheduler_command(self, _payload: dict) -> None:

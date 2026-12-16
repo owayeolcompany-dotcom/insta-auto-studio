@@ -532,7 +532,36 @@ def test_layout() -> None:
     ok2 = w.stack.currentWidget() is w.setup_page and w.setup_page.tabs.currentWidget() is w.tab_cookie and w._nav_buttons["settings"].isChecked()
     w.navigate_to(w.tab_upload)
     ok3 = w.publish_page.tabs.currentWidget() is w.tab_upload
-    check(ok1 and ok2 and ok3, "예전 화면 이름(예약·쿠키·업로드)으로 불러도 새 화면의 해당 탭으로 이동")
+    w.navigate_to("devices")
+    ok4 = w.publish_page.tabs.currentWidget() is w.tab_devices
+    check(ok1 and ok2 and ok3 and ok4, "예전 화면 이름(예약·쿠키·업로드·폰 연결)으로 불러도 새 화면의 해당 탭으로 이동")
+    w._nav_buttons["upload"].click()
+    ps = w.publish_simple
+    check(w.publish_page.tabs.currentWidget() is ps and w._nav_buttons["upload"].isChecked(),
+          "📱 올리기 메뉴를 누르면 ① 폰 연결 ② 완성본 ③ 올리기 한 화면이 먼저 나옴")
+    # 완성본 하나를 만들어 [올리러 가기]로 넘기면 ②에 그 폴더가 들어가고 설명글이 채워진다.
+    import tempfile as _tf
+    from PySide6.QtGui import QImage as _QI
+    done = Path(_tf.mkdtemp()) / "테스트_완성본"
+    done.mkdir()
+    _img = _QI(40, 40, _QI.Format.Format_RGB32); _img.fill(0x4F46E5); _img.save(str(done / "01.jpg"))
+    _img.save(str(done / "02.jpg"))
+    (done / "caption.txt").write_text("저장해 두세요 #꿀팁", encoding="utf8")
+    w.navigate_to("library")
+    w._on_go_upload_with_folder(str(done))
+    check(w.publish_page.tabs.currentWidget() is ps and ps.cmb_folder.currentData() == str(done)
+          and ps.ed_caption.toPlainText() == "저장해 두세요 #꿀팁" and "카드 2장" in ps.lbl_folder.text(),
+          "[올리러 가기] → 올리기 화면 ②에 그 완성본 · 설명글 자동 입력", ps.lbl_folder.text())
+    started = []
+    up = w.tab_upload
+    old = up.on_start_upload
+    up.on_start_upload = lambda: started.append([(j.folder_path, j.caption, j.dry_run, j.practice_before_share) for j in up.jobs])
+    ps.chk_practice.setChecked(True)
+    ps.on_go()
+    up.on_start_upload = old
+    check(started and started[0] == [(done, "저장해 두세요 #꿀팁", True, True)],
+          "[폰으로 보내서 올리기] 한 번에 대기열 추가 + 시작 (연습 · 마지막 공유는 폰에서)", str(started)[:120])
+    up.on_clear_queue()
     # 캐러셀 전문 버전: 릴스·4종 화면과 버튼이 없어야 한다.
     from PySide6.QtWidgets import QPushButton
     visible = [b.text() for b in w.findChildren(QPushButton) if not b.isHidden()]
