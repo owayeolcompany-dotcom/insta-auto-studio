@@ -1,6 +1,7 @@
 """탭 2: 쿠키 작업(새 계정 키우기) + 랜덤 좌표 박스 설정 (책 3장·8장·명령 01)."""
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -167,10 +168,30 @@ class TouchZoneCanvas(QLabel):
             painter.drawRect(drag_r)
 
 
+SETUP_STEPS = (
+    "폰을 <b>USB 선</b>으로 이 PC에 연결",
+    "폰 화면에 뜨는 창에서 <b>'이 컴퓨터에서 항상 허용'</b> 체크 → <b>[허용]</b> (PC마다 처음 한 번)",
+    "아래 <b>[📱 폰 연결하러 가기]</b> → <b>[USB 꽂은 폰 바로 찾기]</b> → 목록에서 폰 선택 → 계정 입력 → "
+    "<b>[선택한 폰에 계정 매핑 저장]</b>",
+    "이 화면으로 돌아와 <b>대상 기기/계정</b>에서 실제 폰 선택",
+    "<b>'폰 없이 연습'</b>과 <b>'폰 화면이 켜져 있으면 건너뛰기'</b> 체크 끄기",
+    "폰 <b>잠금을 풀고</b> [쿠키 작업 시작]",
+)
+_NOTICE_COLORS = {  # 배경, 테두리, 글자
+    "error": ("#FEE2E2", "#DC2626", "#7F1D1D"),
+    "warn": ("#FEF3C7", "#D97706", "#78350F"),
+    "ok": ("#DCFCE7", "#16A34A", "#14532D"),
+}
+
+
 class CookieTab(QWidget):
+    go_devices_requested = Signal()
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.worker: CookieWorker | None = None
+        self._last_failure = ""
+        self._notice_serial = ""
         self.adb = AdbManager()
         self._build_ui()
         self.refresh_device_list()
@@ -182,6 +203,21 @@ class CookieTab(QWidget):
         # 왼쪽: 4단계 실시간 진행 바 + 쿠키 작업 설정 + 실행/중지 + 로그
         left = QWidget()
         left_lay = QVBoxLayout(left)
+
+        # 맨 위 안내판: 지금 실제 폰이 움직이는 상태인지, 아니면 무엇을 해야 하는지 항상 보여 준다
+        self.notice = QFrame()
+        self.notice.setObjectName("CookieNotice")
+        notice_lay = QVBoxLayout(self.notice)
+        notice_lay.setContentsMargins(14, 12, 14, 12)
+        self.lbl_notice = QLabel()
+        self.lbl_notice.setWordWrap(True)
+        self.lbl_notice.setTextFormat(Qt.TextFormat.RichText)
+        self.lbl_notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        notice_lay.addWidget(self.lbl_notice)
+        self.btn_go_devices = QPushButton("📱 폰 연결하러 가기")
+        self.btn_go_devices.clicked.connect(self.go_devices_requested.emit)
+        notice_lay.addWidget(self.btn_go_devices, 0, Qt.AlignmentFlag.AlignLeft)
+        left_lay.addWidget(self.notice)
 
         self.progress_card = StepProgressCard(
             steps=["폰 확인", "인스타 실행", "쿠키 진행 중", "완료"],
@@ -254,6 +290,8 @@ class CookieTab(QWidget):
         self.chk_close_end.setChecked(True)
         self.chk_dry_run = QCheckBox("폰 없이 연습(시뮬레이션)으로 동작 확인")
         self.chk_dry_run.setChecked(True)
+        self.chk_dry_run.toggled.connect(self._on_mode_changed)
+        self.chk_skip_on.toggled.connect(self._on_mode_changed)
 
         form.addRow("대상 기기/계정:", self.cmb_device)
         form.addRow("관심 카테고리:", self.cmb_category)
@@ -327,7 +365,7 @@ class CookieTab(QWidget):
         self.lbl_zone_coords.setWordWrap(True)
         right_lay.addWidget(self.lbl_zone_coords)
 
-        left_scroll = QScrollArea()
+        left_scroll = self.left_scroll = QScrollArea()
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         left_scroll.setWidget(left)
@@ -356,11 +394,63 @@ class CookieTab(QWidget):
         self.cmb_device.blockSignals(False)
         self.on_device_changed()
 
+    def _on_mode_changed(self, *_args) -> None:
+        self._last_failure = ""
+        self.update_notice()
+
+    def _set_notice(self, tone: str, title: str, body: str, show_button: bool) -> None:
+        bg, border, fg = _NOTICE_COLORS[tone]
+        self.notice.setStyleSheet(
+            f"QFrame#CookieNotice {{ background-color: {bg}; border: 2px solid {border}; border-radius: 10px; }}"
+        )
+        self.lbl_notice.setStyleSheet(f"color: {fg}; font-size: 14px; background: transparent;")
+        self.lbl_notice.setText(f"<div style='font-size:17px; font-weight:bold;'>{title}</div>{body}")
+        self.btn_go_devices.setVisible(show_button)
+
+    def update_notice(self) -> None:
+        """현재 선택과 마지막 실패에 맞춰 맨 위 안내판을 바꿉니다."""
+        serial = self._current_serial()
+        steps = "<ol style='margin-top:6px; margin-bottom:0px;'>" + "".join(
+            f"<li style='margin-bottom:3px;'>{s}</li>" for s in SETUP_STEPS
+        ) + "</ol>"
+        if self._last_failure:
+            reason, _, fix = self._last_failure.partition("\n해결: ")
+            body = f"<p style='margin-top:6px;'><b>이유:</b> {html.escape(reason)}</p>"
+            if fix:
+                body += f"<p style='margin-top:4px;'><b>해결:</b> {html.escape(fix)}</p>"
+            self._set_notice("error", "⛔ 쿠키 작업이 실행되지 않았거나 도중에 멈췄습니다", body, serial != "iPhone-WDA")
+        elif serial.startswith("SIM-"):
+            self._set_notice("error", "⚠ 이 PC에 등록된 폰이 없습니다 — 지금 시작해도 실제 폰은 움직이지 않습니다", steps, True)
+        elif self.chk_dry_run.isChecked():
+            self._set_notice(
+                "warn", "⚠ '폰 없이 연습'이 켜져 있습니다 — 지금 시작해도 실제 폰은 움직이지 않습니다", steps, serial != "iPhone-WDA"
+            )
+        elif serial == "iPhone-WDA":
+            self._set_notice("ok", "iPhone 실제 조작 모드입니다", "WebDriverAgent를 연결하고 폰 잠금을 푼 뒤 시작해 주세요.", False)
+        elif self.chk_skip_on.isChecked():
+            self._set_notice(
+                "warn",
+                "실제 폰 모드 · 폰 화면이 켜져 있으면 건너뜁니다",
+                "지금 바로 실행하려면 '폰 화면이 켜져 있으면 건너뛰기' 체크를 끄고, 폰 잠금을 푼 뒤 시작해 주세요.",
+                False,
+            )
+        else:
+            self._set_notice("ok", "✓ 실제 폰 모드입니다", "폰을 연결하고 잠금을 푼 상태에서 [쿠키 작업 시작]을 눌러 주세요.", False)
+
+    def _show_failure(self, msg: str) -> None:
+        self._last_failure = msg
+        self.update_notice()
+        self.left_scroll.verticalScrollBar().setValue(0)
+
     def _current_serial(self) -> str:
         return self.cmb_device.currentData() or "SIM-GALAXY-A30-01"
 
     def on_device_changed(self) -> None:
         serial = self._current_serial()
+        if serial != self._notice_serial:  # 목록 새로고침만으로는 실패 안내를 지우지 않는다
+            self._notice_serial = serial
+            self._last_failure = ""
+        self.update_notice()
         zones = load_touch_zones(serial)
         self.cmb_zone_name.blockSignals(True)
         cur = self.cmb_zone_name.currentText()
@@ -489,6 +579,20 @@ class CookieTab(QWidget):
         cat_kws = self.ed_category_keywords.text().strip()
         inc_search = self.chk_category_search.isChecked() and (cat_key != "all")
         self._save_category_settings()
+        self._last_failure = ""
+        self.update_notice()
+
+        if serial.startswith("SIM-") and not self.chk_dry_run.isChecked():
+            self.log_view.clear()
+            msg = (
+                "이 PC에 등록된 폰이 없어 시작하지 않았습니다.\n"
+                "해결: 폰을 USB로 연결 → 폰에서 '이 컴퓨터에서 항상 허용' → [폰 연결하러 가기]에서 폰 선택·계정 입력·저장 → "
+                "이 화면에서 실제 폰을 고른 뒤 다시 시작해 주세요."
+            )
+            self.progress_card.set_error(0, "✕ 등록된 폰이 없어 시작하지 않았습니다.")
+            self.log_view.append(f"[실패] {msg}")
+            self._show_failure(msg)
+            return
 
         if serial=="iPhone-WDA" and not self.chk_dry_run.isChecked():
             if QMessageBox.question(self,"iPhone 실제 조작","WDA 연결 기기에서 Instagram 계정을 확인하고 잠금을 풀어 두세요. 릴스를 탐색하며 설정한 횟수 이내로 좋아요·저장을 실행합니다. 카테고리는 화면 텍스트로만 필터링하며 태그 검색, 화면 꺼짐, 무음, 좌표 설정은 Android 전용입니다. 진행할까요?",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
@@ -557,8 +661,10 @@ class CookieTab(QWidget):
         if ok:
             self.progress_card.set_completed(f"✓ 4단계 완료! {msg}")
         else:
-            self.progress_card.set_error(None, f"✕ {msg}")
-        self.log_view.append(f"[완료] {msg}")
+            self.progress_card.set_error(None, f"✕ {msg.splitlines()[0] if msg else '실패'}")
+            if not (self.worker and self.worker.stopped_by_user):
+                self._show_failure(msg)
+        self.log_view.append(f"[{'완료' if ok else '끝나지 않음'}] {msg}")
 
     def run_from_command(self, payload: dict) -> None:
         """명령문 01 자동 실행 엔진에서 전달받은 설정으로 쿠키 작업을 즉시 시작합니다."""

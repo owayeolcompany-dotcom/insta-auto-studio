@@ -164,6 +164,7 @@ class InstaAutoStudioMainWindow(QMainWindow):
         self.home_page.refresh_requested.connect(lambda *a:self.topic_panel.refresh_recommendations(*a))
 
         self.tab_devices.devices_updated.connect(self.tab_cookie.refresh_device_list)
+        self.tab_cookie.go_devices_requested.connect(lambda: self.navigate_to("devices"))
         self.tab_devices.devices_updated.connect(self.tab_upload.refresh_lists)
         self.tab_devices.devices_updated.connect(self.tab_scheduler.refresh_devices)
         self.tab_devices.devices_updated.connect(self.home_page.refresh_summary)

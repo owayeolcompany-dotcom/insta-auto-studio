@@ -1,6 +1,7 @@
 """쿠키 작업(새 계정 키우기) 백그라운드 실행기 — 책 3장·8장 및 명령 01 반영."""
 from __future__ import annotations
 
+import logging
 import random
 import re
 import threading
@@ -12,7 +13,7 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QThread, Signal
 
-from core.adb_manager import AdbManager
+from core.adb_manager import AdbManager, PhoneActionError
 from core.storage import load_touch_zones
 
 COOKIE_CATEGORIES: list[tuple[str, str, list[str]]] = [
@@ -320,6 +321,10 @@ class CookieWorker(QThread):
         self.cfg = cfg
         self._stop_event = threading.Event()
 
+    @property
+    def stopped_by_user(self) -> bool:
+        return self._stop_event.is_set()
+
     def stop(self) -> None:
         self._stop_event.set()
         self.log_signal.emit("[중지 요청] 현재 동작을 마치는 대로 안전하게 종료합니다...")
@@ -349,6 +354,22 @@ class CookieWorker(QThread):
             finally:lock.release()
             return
         adb = AdbManager(dry_run=self.cfg.dry_run)
+        self._touched_phone = False
+        try:
+            self._run_android(adb)
+        except PhoneActionError as exc:
+            self.log_signal.emit(f"[실패] {exc}")
+            if self._touched_phone:
+                self._cleanup(adb)
+            self.finished_signal.emit(False, str(exc))
+        except Exception as exc:  # 예상 못 한 오류도 완료로 숨기지 않고 그대로 보여 준다
+            logging.exception("쿠키 작업 오류")
+            self.log_signal.emit(f"[실패] {exc}")
+            self.finished_signal.emit(
+                False, f"쿠키 작업 중 오류가 났습니다. ({exc})\n해결: 폰 연결을 확인하고 다시 시작해 주세요. 계속되면 실행 로그를 보내 주세요."
+            )
+
+    def _run_android(self, adb: AdbManager) -> None:
         zones = load_touch_zones(self.cfg.serial)
         total_sec = max(15, self.cfg.duration_minutes * 60)
         start_ts = time.time()
@@ -367,9 +388,14 @@ class CookieWorker(QThread):
             f"목표: {self.cfg.duration_minutes}분 ==="
         )
 
+        adb.check_phone_ready(self.cfg.serial)
+
         if self.cfg.skip_if_screen_on and not self.cfg.dry_run:
             if adb.is_screen_interactive(self.cfg.serial):
-                msg = "폰 화면이 이미 켜져 있어 사용자가 사용 중인 것으로 판단해 이번 작업을 건너뜁니다."
+                msg = (
+                    "폰 화면이 켜져 있어(사용 중으로 보고) 이번 작업을 건너뛰었습니다.\n"
+                    "해결: 지금 실행하려면 '폰 화면이 켜져 있으면 건너뛰기' 체크를 끄고, 폰 잠금을 푼 채 다시 시작해 주세요."
+                )
                 self.log_signal.emit(f"[건너뜀] {msg}")
                 self.finished_signal.emit(False, msg)
                 return
@@ -377,18 +403,41 @@ class CookieWorker(QThread):
         if not self.cfg.dry_run:
             adb.wake_screen(self.cfg.serial)
             time.sleep(0.8)
+            if adb.is_locked(self.cfg.serial):
+                raise PhoneActionError(
+                    "폰이 잠겨 있어 인스타그램을 조작할 수 없습니다.",
+                    "폰 잠금을 직접 풀고, '폰 화면이 켜져 있으면 건너뛰기' 체크를 끈 뒤 다시 시작해 주세요.",
+                )
 
+        self._touched_phone = True
         if self.cfg.mute_sound:
-            adb.mute_media_volume(self.cfg.serial)
-            self.log_signal.emit("미디어 음량을 0(무음)으로 맞췄습니다.")
+            muted = adb.mute_media_volume(self.cfg.serial)
+            self.log_signal.emit(
+                "미디어 음량을 0(무음)으로 맞췄습니다." if muted else "음량을 바꾸지 못했습니다. 폰에서 직접 줄여 주세요. (작업은 계속합니다)"
+            )
 
         self.phase_signal.emit(1, "▶ 2단계: 인스타그램 앱을 열고 릴스 탭으로 이동 중...")
         ok, msg = adb.open_instagram(self.cfg.serial)
-        self.log_signal.emit(f"인스타그램 앱 실행: {msg or ('성공' if ok else '실패')}")
+        self.log_signal.emit(f"인스타그램 앱 실행: {'성공' if ok else '실패'} {msg[:200]}".rstrip())
+        if not ok:
+            raise PhoneActionError(
+                f"인스타그램 앱을 열지 못했습니다. ({msg[:120] or '폰 응답 없음'})",
+                "폰에서 인스타그램을 직접 한 번 열어 로그인·업데이트 안내를 끝낸 뒤 다시 시작해 주세요.",
+            )
         if not self._sleep_interruptible(random.uniform(2.0, 3.8)):
             self._cleanup(adb)
             self.finished_signal.emit(False, "사용자가 작업을 중지했습니다.")
             return
+        in_front = adb.instagram_in_front(self.cfg.serial)
+        for _ in range(3):  # 느린 폰은 앱이 늦게 뜬다
+            if in_front is not False or not self._sleep_interruptible(2.0):
+                break
+            in_front = adb.instagram_in_front(self.cfg.serial)
+        if in_front is False and not self._stop_event.is_set():
+            raise PhoneActionError(
+                "인스타그램을 열었지만 폰 화면에 나타나지 않았습니다.",
+                "폰 화면에 다른 앱이나 안내 창이 떠 있으면 닫고, 인스타그램이 열리는지 직접 확인한 뒤 다시 시작해 주세요.",
+            )
 
         # 카테고리 검색 탐색이 켜져 있으면 해당 해시태그 피드부터 먼저 탐색
         if cat_keywords:
@@ -573,9 +622,10 @@ class CookieWorker(QThread):
             self.finished_signal.emit(False, "사용자가 쿠키 작업을 중지했습니다.")
         else:
             self.progress_signal.emit(total_sec, total_sec)
+            done = "연습 완료 — 실제 폰은 움직이지 않았습니다" if self.cfg.dry_run else "쿠키 작업 완료"
             self.finished_signal.emit(
                 True,
-                f"쿠키 작업 완료 (탐색 {step}회 · 좋아요 {likes_done}/{target_likes} · 저장 {saves_done}/{target_saves} · 불일치 건너뜀 {skipped_mismatch}건)",
+                f"{done} (탐색 {step}회 · 좋아요 {likes_done}/{target_likes} · 저장 {saves_done}/{target_saves} · 불일치 건너뜀 {skipped_mismatch}건)",
             )
 
     def _open_category_tag_feed(self, adb: AdbManager, keyword: str) -> None:
@@ -610,7 +660,9 @@ class CookieWorker(QThread):
 
     def _cleanup(self, adb: AdbManager) -> None:
         if self.cfg.close_and_sleep_on_end:
-            adb.force_stop_instagram(self.cfg.serial)
-            if not self.cfg.dry_run:
-                adb.sleep_screen(self.cfg.serial)
-            self.log_signal.emit("인스타그램 앱을 닫고 화면을 껐습니다.")
+            closed = adb.force_stop_instagram(self.cfg.serial)
+            slept = self.cfg.dry_run or adb.sleep_screen(self.cfg.serial)
+            self.log_signal.emit(
+                "인스타그램 앱을 닫고 화면을 껐습니다." if closed and slept
+                else "인스타그램 앱을 닫거나 화면을 끄지 못했습니다. 폰에서 직접 확인해 주세요."
+            )

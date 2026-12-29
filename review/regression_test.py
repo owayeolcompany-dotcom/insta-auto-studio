@@ -1352,10 +1352,108 @@ def test_policy_photo_fallback(tmp: Path) -> None:
           "진행 바에 진행 시간·단계 시간 표시, 끝나면 걸린 시간", shown)
 
 
+def test_cookie_failures_are_shown() -> None:
+    """쿠키 작업: 폰이 없거나 실패하면 '완료'로 숨기지 않고 사유·해결 방법을 화면에 보여 준다."""
+    from unittest import mock
+    from PySide6.QtWidgets import QApplication
+    from core import cookie_worker
+    from core.adb_manager import AdbManager
+    from ui import tab_cookie
+
+    app = QApplication.instance() or QApplication([])
+    good = {
+        "devices": (0, "List of devices attached\nPHONE1\tdevice", ""),
+        "shell pm path": (0, "package:/data/app/ig/base.apk", ""),
+        "shell dumpsys power": (0, "mWakefulness=Asleep", ""),
+        "shell dumpsys window": (0, "mCurrentFocus=Window{1 u0 com.instagram.android/x.MainActivity}\nmDreamingLockscreen=false", ""),
+    }
+    sent: list[str] = []
+
+    def run(changes: dict, adb_path: Path | None = Path(sys.executable), **cfg) -> tuple[bool, str]:
+        table = {**good, **changes}
+        sent.clear()
+
+        def fake(self, args, serial=None, timeout=15):
+            line = " ".join(args)
+            sent.append(line)
+            for key in sorted(table, key=len, reverse=True):
+                if line.startswith(key):
+                    return table[key]
+            return 0, "", ""
+
+        out: list[tuple[bool, str]] = []
+        with mock.patch.object(AdbManager, "run_adb", fake), \
+             mock.patch("core.adb_manager.find_adb_executable", lambda: adb_path), \
+             mock.patch.object(cookie_worker.time, "sleep", lambda _s: None), \
+             mock.patch.object(cookie_worker.CookieWorker, "_sleep_interruptible", lambda self, _s: not self._stop_event.is_set()):
+            w = cookie_worker.CookieWorker(cookie_worker.CookieConfig(
+                serial="PHONE1", account="", topic="", preset_name="", duration_minutes=1, target_likes=0, target_saves=0, **cfg))
+            clock = iter(range(0, 100000, 2))
+            with mock.patch.object(cookie_worker.time, "time", lambda: next(clock)):
+                w.finished_signal.connect(lambda ok, msg: out.append((ok, msg)))
+                w.run()
+        return out[0] if len(out) == 1 else (True, f"결과 {len(out)}번")
+
+    cases = [
+        ("ADB 없음", {}, "연결 도구", {"adb_path": None}),
+        ("폰 미연결", {"devices": (0, "List of devices attached", "")}, "연결되어 있지 않습니다", {}),
+        ("권한 미승인", {"devices": (0, "List of devices attached\nPHONE1\tunauthorized", "")}, "허용하지 않았습니다", {}),
+        ("연결 불안정", {"devices": (0, "List of devices attached\nPHONE1\toffline", "")}, "불안정", {}),
+        ("인스타 미설치", {"shell pm path": (1, "", "")}, "앱이 없습니다", {}),
+        ("화면 켜짐", {"shell dumpsys power": (0, "mWakefulness=Awake", "")}, "건너뛰었습니다", {}),
+        ("폰 잠김", {"shell dumpsys window": (0, "mDreamingLockscreen=true", "")}, "잠겨", {}),
+        ("인스타 실행 실패", {"shell monkey": (0, "** No activities found to run, monkey aborted.", "")}, "열지 못했습니다", {}),
+        ("인스타가 앞에 없음", {"shell dumpsys window": (0, "mCurrentFocus=Window{1 u0 com.other.app/x.Main}", "")}, "나타나지 않았습니다", {}),
+        ("터치 권한 거절", {"shell input tap": (255, "", "java.lang.SecurityException: requires INJECT_EVENTS permission")}, "거절", {}),
+        ("작업 중 연결 끊김", {"shell input swipe": (1, "", "error: device 'PHONE1' not found")}, "터치에 실패", {}),
+    ]
+    bad = []
+    for name, changes, word, extra in cases:
+        ok, msg = run(changes, **extra)
+        if ok or word not in msg or "\n해결: " not in msg or "완료" in msg.split("\n")[0]:
+            bad.append(f"{name}: {ok} {msg}")
+    check(not bad, f"쿠키 작업 실패 {len(cases)}가지 모두 '완료'가 아니라 사유와 해결 방법으로 끝남", " / ".join(bad))
+    run({"devices": (0, "List of devices attached", "")})
+    check(not any(s.startswith("shell") for s in sent), "폰이 연결되지 않으면 터치·앱 실행 명령을 보내지 않음")
+    ok, msg = run({})
+    check(ok and msg.startswith("쿠키 작업 완료") and any(s.startswith("shell input swipe") for s in sent), "정상 폰은 그대로 끝까지 실행하고 완료로 표시", msg)
+    ok, msg = run({}, dry_run=True)
+    check(ok and "실제 폰은 움직이지 않았습니다" in msg, "연습 모드 완료 문구에 실제 폰은 움직이지 않았다고 표시", msg)
+
+    phones: dict = {}
+    with mock.patch.object(tab_cookie, "load_devices_map", lambda: phones), mock.patch.object(tab_cookie, "save_cookie_category_settings", lambda **_k: None):
+        t = tab_cookie.CookieTab()
+        text = t.lbl_notice.text()
+        need = ["등록된 폰이 없습니다", "USB", "이 컴퓨터에서 항상 허용", "계정 매핑 저장", "폰 없이 연습", "건너뛰기", "잠금을 풀고"]
+        check(all(n in text for n in need) and not t.btn_go_devices.isHidden(), "등록된 폰이 없으면 6단계 안내와 [폰 연결하러 가기] 버튼 표시",
+              ",".join(n for n in need if n not in text))
+        t.chk_dry_run.setChecked(False)
+        t.on_start()
+        check(t.worker is None and "등록된 폰이 없어" in t.lbl_notice.text() and t.btn_start.isEnabled(), "등록된 폰 없이 실제 실행하면 시작하지 않고 이유 표시")
+        phones["PHONE1"] = {"account": "a"}
+        t.refresh_device_list()
+        t.cmb_device.setCurrentIndex(0)
+        t.chk_dry_run.setChecked(True)
+        practice = t.lbl_notice.text()
+        t.chk_dry_run.setChecked(False)
+        skip = t.lbl_notice.text()
+        t.chk_skip_on.setChecked(False)
+        check("'폰 없이 연습'이 켜져" in practice and "항상 허용" in practice and "건너뜁니다" in skip and "실제 폰 모드입니다" in t.lbl_notice.text(),
+              "연습 모드·건너뛰기·실제 폰 모드에 맞춰 안내판이 바뀜")
+        t._on_finished(False, "폰 <연결> 안 됨\n해결: 다시 꽂기")
+        t.refresh_device_list()
+        shown = t.lbl_notice.text()
+        check("폰 &lt;연결&gt; 안 됨" in shown and "다시 꽂기" in shown and "[완료]" not in t.log_view.toPlainText(), "실패 사유와 해결 방법이 화면 맨 위에 남고 로그에 완료로 적지 않음")
+        moved = []
+        t.go_devices_requested.connect(lambda: moved.append(1))
+        t.btn_go_devices.click()
+        check(moved == [1], "[폰 연결하러 가기] 버튼 동작")
+
+
 def main() -> int:
     tests = [test_layout, test_endings, test_cover_keyword, test_quality, test_broadcast_query, test_article_swap, test_photo_query,
              test_real_photo_first, test_generated_check, test_updater, test_installer, test_schedule_and_storage, test_real_video,
-             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo, test_korean_people_and_single_route, test_repeat_sentence_not_stop]
+             test_official_channels, test_policy_photo_fallback, test_sentence_review, test_kalcopy_channels, test_soft_style, test_parallel_photos, test_korean_photos, test_restart_on_ai_change, test_hybrid_mode, test_text_card_design, test_real_person_photo_rules, test_playlist_youtube_source, test_playlist_layout, test_playlist_video_and_soft_photo, test_korean_people_and_single_route, test_repeat_sentence_not_stop, test_cookie_failures_are_shown]
     for t in tests:
         with tempfile.TemporaryDirectory() as td:
             try:

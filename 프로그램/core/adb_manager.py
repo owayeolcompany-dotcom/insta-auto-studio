@@ -128,6 +128,32 @@ def make_qr_pairing() -> tuple[str, str, str]:
     return name, pw, f"WIFI:T:ADB;S:{name};P:{pw};;"
 
 
+class PhoneActionError(RuntimeError):
+    """폰 작업 실패. reason=무엇이 안 됐나, fix=사용자가 할 일."""
+
+    def __init__(self, reason: str, fix: str) -> None:
+        super().__init__(f"{reason}\n해결: {fix}")
+        self.reason = reason
+        self.fix = fix
+
+
+INSTAGRAM_PACKAGE = "com.instagram.android"
+FIX_NO_ADB = "[올리기] → [폰 연결 자세히]에서 [원클릭 ADB 설치/재탐지]를 눌러 주세요."
+FIX_NOT_CONNECTED = (
+    "① 데이터 전송이 되는 USB 선으로 폰을 다시 꽂고 ② 폰의 [USB 디버깅]이 켜져 있는지 확인한 뒤 "
+    "③ [올리기] → [폰 연결 자세히] → [USB 꽂은 폰 바로 찾기]를 눌러 주세요. "
+    "무선으로 쓰던 폰은 PC와 같은 와이파이인지 확인하고 다시 연결해 주세요."
+)
+FIX_UNAUTHORIZED = (
+    "폰 잠금을 풀고 'USB 디버깅을 허용하시겠습니까?' 창에서 '이 컴퓨터에서 항상 허용'을 체크한 뒤 [허용]을 눌러 주세요. "
+    "창이 안 보이면 USB 선을 뺐다가 다시 꽂아 주세요. (PC마다 처음 한 번은 꼭 해야 합니다)"
+)
+FIX_TOUCH = (
+    "폰 연결이 끊겼으면 USB 선을 다시 꽂아 주세요. 샤오미·레드미·포코 폰은 개발자 옵션에서 "
+    "[USB 디버깅(보안 설정)]도 켜야 PC에서 터치할 수 있습니다."
+)
+
+
 class AdbManager:
     """안드로이드 폰 연결 및 원격 제어를 담당합니다."""
 
@@ -480,6 +506,72 @@ class AdbManager:
         except Exception as exc:
             return False, f"화면 캡처 오류: {exc}"
 
+    def check_phone_ready(self, serial: str) -> None:
+        """폰 연결·권한 승인·인스타 설치를 확인하고, 안 되면 사유와 해결 방법을 담아 PhoneActionError를 냅니다."""
+        if self.dry_run:
+            return
+        if not self.adb_path or not self.adb_path.exists():
+            self.refresh_adb_path()
+        if not self.adb_path:
+            raise PhoneActionError("폰 연결 도구(ADB)가 이 PC에 없습니다.", FIX_NO_ADB)
+
+        rc, out, err = self.run_adb(["devices"], timeout=15)
+        if rc != 0:
+            raise PhoneActionError(
+                f"폰 연결 도구(ADB)가 실행되지 않았습니다. ({(err or out)[:120]})",
+                "프로그램을 껐다 켜 주세요. 계속되면 백신이 adb.exe를 막고 있지 않은지 확인해 주세요.",
+            )
+        state = ""
+        for line in out.splitlines():
+            serial_part, _, state_part = line.strip().partition("\t")
+            if serial_part == serial:
+                state = state_part.strip()
+                break
+        if not state:
+            raise PhoneActionError(f"선택한 폰({serial})이 이 PC에 연결되어 있지 않습니다.", FIX_NOT_CONNECTED)
+        if state == "unauthorized":
+            raise PhoneActionError("폰에서 이 PC의 USB 디버깅을 아직 허용하지 않았습니다.", FIX_UNAUTHORIZED)
+        if state != "device":
+            raise PhoneActionError(f"폰 연결이 불안정합니다. (상태: {state})", FIX_NOT_CONNECTED)
+
+        rc, out, err = self.run_adb(["shell", "pm", "path", INSTAGRAM_PACKAGE], serial=serial, timeout=10)
+        if "package:" not in out:
+            if err:
+                raise PhoneActionError(f"폰이 명령에 응답하지 않습니다. ({err[:120]})", FIX_NOT_CONNECTED)
+            raise PhoneActionError(
+                "폰에 인스타그램 앱이 없습니다.", "폰에 인스타그램을 설치하고 사용할 계정으로 로그인한 뒤 다시 시작해 주세요."
+            )
+
+    def is_locked(self, serial: str) -> bool:
+        """잠금 화면이 떠 있는지 확인합니다. 읽지 못하면 False."""
+        if self.dry_run:
+            return False
+        rc, out, _ = self.run_adb(["shell", "dumpsys", "window"], serial=serial, timeout=10)
+        return rc == 0 and bool(
+            re.search(r"(mDreamingLockscreen|isStatusBarKeyguard|mShowingLockscreen|mKeyguardShowing)=true", out)
+        )
+
+    def instagram_in_front(self, serial: str) -> Optional[bool]:
+        """인스타그램이 화면 맨 앞에 있으면 True, 다른 화면이면 False, 확인할 수 없으면 None."""
+        if self.dry_run:
+            return True
+        rc, out, _ = self.run_adb(["shell", "dumpsys", "window"], serial=serial, timeout=10)
+        lines = [ln for ln in out.splitlines() if "mCurrentFocus=" in ln or "mFocusedApp=" in ln]
+        lines = [ln for ln in lines if "/" in ln]  # null 이 아닌 실제 앱 화면 줄만
+        if rc != 0 or not lines:
+            return None
+        return any(INSTAGRAM_PACKAGE + "/" in ln for ln in lines)
+
+    def _touch(self, args: list[str], serial: str) -> None:
+        """터치 명령을 보내고, 폰이 거절하거나 연결이 끊겼으면 PhoneActionError를 냅니다."""
+        rc, out, err = self.run_adb(["shell", "input", *args], serial=serial, timeout=10)
+        text = f"{err} {out}".strip()
+        if rc == 0 and (self.dry_run or "Exception" not in text):
+            return
+        if "INJECT_EVENTS" in text or "SecurityException" in text:
+            raise PhoneActionError("폰이 PC의 터치 명령을 거절했습니다. (터치 권한 없음)", FIX_TOUCH)
+        raise PhoneActionError(f"폰 화면 터치에 실패했습니다. ({text[:120] or f'오류 {rc}'})", FIX_TOUCH)
+
     def is_screen_interactive(self, serial: str) -> bool:
         """화면이 켜져 있는지(사용 중인지) 확인합니다."""
         if self.dry_run:
@@ -503,17 +595,22 @@ class AdbManager:
                 return int(parts[0]), int(parts[1])
         return 1080, 2340
 
-    def mute_media_volume(self, serial: str) -> None:
-        self.run_adb(["shell", "cmd", "media_session", "volume", "--stream", "3", "--set", "0"], serial=serial, timeout=8)
+    def mute_media_volume(self, serial: str) -> bool:
+        rc, _, _ = self.run_adb(
+            ["shell", "cmd", "media_session", "volume", "--stream", "3", "--set", "0"], serial=serial, timeout=8
+        )
+        return rc == 0
 
     def wake_screen(self, serial: str) -> None:
         self.run_adb(["shell", "input", "keyevent", "KEYCODE_WAKEUP"], serial=serial, timeout=8)
 
-    def sleep_screen(self, serial: str) -> None:
-        self.run_adb(["shell", "input", "keyevent", "KEYCODE_SLEEP"], serial=serial, timeout=8)
+    def sleep_screen(self, serial: str) -> bool:
+        rc, _, _ = self.run_adb(["shell", "input", "keyevent", "KEYCODE_SLEEP"], serial=serial, timeout=8)
+        return rc == 0
 
-    def force_stop_instagram(self, serial: str) -> None:
-        self.run_adb(["shell", "am", "force-stop", "com.instagram.android"], serial=serial, timeout=10)
+    def force_stop_instagram(self, serial: str) -> bool:
+        rc, _, _ = self.run_adb(["shell", "am", "force-stop", "com.instagram.android"], serial=serial, timeout=10)
+        return rc == 0
 
     def open_instagram(self, serial: str) -> tuple[bool, str]:
         rc, out, err = self.run_adb(
@@ -521,13 +618,15 @@ class AdbManager:
             serial=serial,
             timeout=12,
         )
-        return rc == 0, out or err
+        text = f"{out} {err}"
+        failed = rc != 0 or "No activities found" in text or "monkey aborted" in text
+        return not failed, out or err
 
     def random_tap(self, serial: str, x1: int, y1: int, x2: int, y2: int) -> tuple[int, int]:
         """지정된 사각형 영역 내 랜덤 좌표로 터치합니다."""
         rx = random.randint(min(x1, x2), max(x1, x2))
         ry = random.randint(min(y1, y2), max(y1, y2))
-        self.run_adb(["shell", "input", "tap", str(rx), str(ry)], serial=serial, timeout=10)
+        self._touch(["tap", str(rx), str(ry)], serial)
         return rx, ry
 
     def random_swipe(
@@ -554,7 +653,7 @@ class AdbManager:
             sy = random.randint(ty + int(h * 0.08), ty + int(h * 0.35))
             ey = random.randint(ty + int(h * 0.65), by - int(h * 0.08))
         dur = random.randint(220, 640)
-        self.run_adb(["shell", "input", "swipe", str(sx), str(sy), str(ex), str(ey), str(dur)], serial=serial, timeout=10)
+        self._touch(["swipe", str(sx), str(sy), str(ex), str(ey), str(dur)], serial)
         return sx, sy, ex, ey, dur
 
     def push_folder_images(self, serial: str, local_dir: Path, remote_dir: str) -> tuple[bool, list[str], str]:
